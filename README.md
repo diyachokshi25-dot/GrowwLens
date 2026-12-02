@@ -10,12 +10,12 @@ additional pages reachable from navigation, make text easier to read, reduce
 information density, and let readers expand customer comments when they want
 more detail. The app now separates **Overview**, **Reviews**, and **Pulse & fees**;
 report state is shared while navigating, review excerpts expand on demand, and
-the Reviews page downloads the original uploaded CSV unchanged. The demo has
-only selected excerpts, so its download stays disabled until the full source
-CSV is uploaded. Uploaded CSVs and their analysis are saved in browser storage
-so the source remains available after reload; **Reset to demo** clears that
-saved upload. The header uses the supplied lens-and-lemon GrowwLens logo on a
-subtle white/pastel-green strip.
+the Reviews page downloads the original uploaded CSV unchanged. If demo mode is
+active, **Download reviews** lets the user select the original CSV to download.
+Uploaded CSVs and their analysis are saved in browser storage so the source
+remains available after reload; **Reset to demo** clears that saved upload.
+The header uses the supplied lens-and-lemon GrowwLens logo on a subtle
+white/pastel-green strip.
 
 ## Run locally
 

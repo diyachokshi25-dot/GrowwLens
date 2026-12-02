@@ -1305,6 +1305,10 @@
   cursor: not-allowed;
 }
 
+.hiddenDownloadInput {
+  display: none;
+}
+
 .downloadButton span {
   color: #0eac79;
   font-size: 20px;
