@@ -1,0 +1,146 @@
+.appShell {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 86% 2%, rgba(35, 205, 132, 0.075), transparent 28rem),
+    #f6f8f6;
+}
+
+.topBar {
+  border-bottom: 1px solid #e8eee9;
+  background: linear-gradient(100deg, #fff 0%, #fbfefc 34%, #f4faf5 70%, #fff 100%);
+}
+
+.topBarInner {
+  width: min(1120px, calc(100% - 48px));
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 auto;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.brandLogo {
+  display: block;
+  width: 200px;
+  max-width: 52vw;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+.topBarRight {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.workspaceLabel {
+  color: #75827b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dfe8e2;
+  border-radius: 50%;
+  color: #315343;
+  background: #f0f7f2;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.navWrap {
+  border-bottom: 1px solid #e8eee9;
+  background: linear-gradient(100deg, #fff 0%, #f9fcf9 24%, #f0f8f1 57%, #fbfefb 82%, #fff 100%);
+}
+
+.nav {
+  width: min(1120px, calc(100% - 48px));
+  display: flex;
+  gap: 8px;
+  margin: 0 auto;
+}
+
+.navLink {
+  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 15px;
+  border-bottom: 3px solid transparent;
+  color: #65736a;
+  font-size: 15px;
+  font-weight: 600;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.navLink:hover {
+  color: #087c56;
+  background: #f6fbf8;
+}
+
+.navLinkActive {
+  border-bottom-color: #0eac79;
+  color: #087c56;
+}
+
+.navLink:focus-visible,
+.brand:focus-visible {
+  outline: 3px solid rgba(14, 172, 121, 0.28);
+  outline-offset: 3px;
+}
+
+.pageWrap {
+  width: min(1060px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 38px 0 64px;
+}
+
+@media (max-width: 600px) {
+  .topBarInner,
+  .nav {
+    width: calc(100% - 32px);
+  }
+
+  .topBarInner {
+    height: 60px;
+  }
+
+  .brandLogo {
+    width: 180px;
+  }
+
+  .workspaceLabel {
+    display: none;
+  }
+
+  .nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .navLink {
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .pageWrap {
+    width: calc(100% - 32px);
+    padding-top: 26px;
+  }
+}

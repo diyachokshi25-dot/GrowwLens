@@ -1,0 +1,64 @@
+import type { ProductDrafts } from "./product-outputs";
+
+export type ProductEmailDraft = {
+  subject: string;
+  body: string;
+};
+
+export function buildProductEmailDraft(
+  drafts: ProductDrafts,
+  identifiedFeeIssue: string,
+): ProductEmailDraft {
+  const { weeklyPulse, feeExplainer } = drafts;
+  const body = [
+    "Hi team,",
+    "",
+    "WEEKLY PRODUCT PULSE",
+    weeklyPulse.summary,
+    "",
+    "TOP THEMES",
+    ...weeklyPulse.topThemes.map((theme) => `• ${theme}`),
+    "",
+    "CUSTOMER VOICE",
+    ...weeklyPulse.supportingQuotes.flatMap((quote) => [
+      `“${quote.text}”`,
+      `— ${quote.theme} · ${quote.date}`,
+      "",
+    ]),
+    "KEY OBSERVATION",
+    weeklyPulse.keyObservation,
+    "",
+    "PRODUCT ACTION IDEAS",
+    ...weeklyPulse.actionIdeas.map((idea, index) => `${index + 1}. ${idea}`),
+    "",
+    "CUSTOMER FEE CLARIFICATION",
+    `Review signal: ${identifiedFeeIssue}`,
+    ...feeExplainer.bullets.map((bullet) => `• ${bullet}`),
+    "",
+    "OFFICIAL SOURCES",
+    ...feeExplainer.sourceLinks.map(
+      (source) => `• ${source.label}: ${source.url}`,
+    ),
+    `Last checked: ${feeExplainer.lastChecked}`,
+    "",
+    "Regards,",
+    "GrowwLens Product + Support",
+  ];
+
+  return {
+    subject: "Weekly Product Pulse + Customer Clarification",
+    body: body.join("\n"),
+  };
+}
+
+export function buildMailtoUrl(
+  recipient: string,
+  subject: string,
+  body: string,
+): string {
+  const encodedRecipient = encodeURIComponent(recipient.trim()).replace(
+    /%40/gi,
+    "@",
+  );
+  return `mailto:${encodedRecipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
