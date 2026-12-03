@@ -1,7 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { ChangeEvent } from "react";
 import Papa from "papaparse";
 import styles from "../page.module.css";
 import { WorkspaceShell } from "../workspace-shell";
@@ -28,8 +26,6 @@ export default function ReviewsPage() {
           candidate.text === quote.text,
         ) === index,
     );
-  const sourceFileInputRef = useRef<HTMLInputElement>(null);
-  const [downloadError, setDownloadError] = useState("");
 
   function downloadReviews() {
     if (sourceCsvFile) {
@@ -39,7 +35,7 @@ export default function ReviewsPage() {
     }
 
     if (rawReviews === null) {
-      sourceFileInputRef.current?.click();
+      downloadFile("/reviews_sample.csv", "reviews_sample.csv");
       return;
     }
 
@@ -57,19 +53,6 @@ export default function ReviewsPage() {
     downloadFile(url, `${baseName}-reviews.csv`);
   }
 
-  function downloadSelectedSource(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setDownloadError("Choose the original CSV file to download.");
-      return;
-    }
-
-    setDownloadError("");
-    downloadFile(URL.createObjectURL(file), file.name);
-  }
-
   function downloadFile(url: string, filename: string) {
     const link = document.createElement("a");
     link.href = url;
@@ -77,7 +60,9 @@ export default function ReviewsPage() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    if (url.startsWith("blob:")) {
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
   }
 
   const hasFullSource = sourceCsvFile !== null || rawReviews !== null;
@@ -104,35 +89,21 @@ export default function ReviewsPage() {
               ? `Download the original ${sourceCsvFile.name} file`
               : rawReviews
                 ? `Download all ${rawReviews.length.toLocaleString()} uploaded reviews as CSV`
-                : "Choose the original CSV file to download"
+                : "Download the bundled demo reviews CSV"
           }
           title={
             sourceCsvFile
               ? "Download the original uploaded CSV without changing its contents"
               : rawReviews
                 ? `Export all ${rawReviews.length.toLocaleString()} uploaded rows`
-                : "Select your original CSV to download it unchanged"
+                : "Download the bundled reviews_sample.csv file"
           }
           type="button"
         >
           <span aria-hidden="true">↓</span>
           Download reviews
         </button>
-        <input
-          accept=".csv,text/csv"
-          aria-label="Select original CSV to download"
-          className={styles.hiddenDownloadInput}
-          onChange={downloadSelectedSource}
-          ref={sourceFileInputRef}
-          tabIndex={-1}
-          type="file"
-        />
       </section>
-      {downloadError && (
-        <div className={styles.errorBanner} role="alert">
-          <span>Download unavailable.</span> {downloadError}
-        </div>
-      )}
 
       <div className={styles.sourceStrip}>
         <div className={styles.sourceIcon}>CSV</div>
@@ -146,8 +117,8 @@ export default function ReviewsPage() {
         {!hasFullSource && (
           <p className={styles.downloadHint} role="note">
             {uploadPersistenceNotice
-              ? `${uploadPersistenceNotice} Click Download reviews to select the original CSV again.`
-              : "The demo includes selected excerpts, not the complete source CSV. Click Download reviews to select your original file, or upload it on Overview for analysis."}
+              ? `${uploadPersistenceNotice} Download reviews returns the bundled demo CSV.`
+              : "Demo mode downloads the bundled reviews_sample.csv. Upload another CSV on Overview to download that original file instead."}
           </p>
         )}
       </div>

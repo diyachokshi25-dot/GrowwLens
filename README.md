@@ -11,7 +11,7 @@ information density, and let readers expand customer comments when they want
 more detail. The app now separates **Overview**, **Reviews**, and **Pulse & fees**;
 report state is shared while navigating, review excerpts expand on demand, and
 the Reviews page downloads the original uploaded CSV unchanged. If demo mode is
-active, **Download reviews** lets the user select the original CSV to download.
+active, **Download reviews** returns the bundled `reviews_sample.csv` directly.
 Uploaded CSVs and their analysis are saved in browser storage so the source
 remains available after reload; **Reset to demo** clears that saved upload.
 The header uses the supplied lens-and-lemon GrowwLens logo on a subtle
@@ -50,7 +50,7 @@ npm run build
 
 The demo report shows precomputed analysis for 5,500 reviews dated 2026-09-03
 through 2026-11-24. The repository includes four selected excerpts in
-`data/reviews_sample.csv`, not the complete source dataset. The prototype shows
+`public/reviews_sample.csv`, not the complete source dataset. The prototype shows
 five keyword-based clusters, the top three clusters, verbatim review excerpts,
 and fee-clarity candidates. Uploaded reviews are analyzed locally in the
 browser; this step does not send review text to an AI provider or connect to
