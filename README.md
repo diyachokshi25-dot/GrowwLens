@@ -98,10 +98,11 @@ has a separate bearer token; Notion/Gmail credentials stay in its environment.
    ID, client secret, and refresh token to the MCP host as
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`.
 4. **Deploy the MCP service separately.** `mcp-server/` is a genuine
-   Streamable HTTP MCP server and requires Node.js 22+. Deploy it to a host
-   that supports a persistent Node HTTP service (for example, Railway or
-   Render). Configure the database, Notion, and Google variables above and a
-   random `MCP_SERVER_TOKEN` of at least 32 characters. Use the resulting
+   Streamable HTTP MCP server and requires Node.js 22+. For exact Railway
+   root-directory, build/start command, port, health-check, and environment
+   variable instructions, see [`mcp-server/README.md`](./mcp-server/README.md).
+   Configure the database, Notion, and Google variables above and a random
+   `MCP_SERVER_TOKEN` of at least 32 characters. Use the resulting
    `https://YOUR-MCP-HOST/mcp` URL; `/health` checks service/database health.
 5. **Configure Vercel** with server-only variables:
    - `GROWWLENS_WORKFLOW_ACCESS_CODE`: private code users enter to unlock actions.

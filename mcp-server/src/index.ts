@@ -17,8 +17,11 @@ app.get("/health", async (context) => {
       connectionTimeoutMillis: 3_000,
       max: 1,
     });
-    await pool.query("SELECT 1");
-    await pool.end();
+    try {
+      await pool.query("SELECT 1");
+    } finally {
+      await pool.end();
+    }
     return context.json({ status: "ok" });
   } catch {
     return context.json({ status: "unavailable" }, 503);
