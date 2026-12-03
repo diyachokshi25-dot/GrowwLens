@@ -1,11 +1,19 @@
 .appShell {
+  --palette-ink: #111827;
+  --palette-muted: #656875;
+  --palette-violet: #7770b9;
+  --palette-violet-dark: #625c9d;
+  --palette-violet-soft: #f1eef8;
+  --palette-mint: #9dd9c1;
+  --palette-ivory: #faf9f6;
+  --palette-border: #e4dfd6;
   min-height: 100vh;
-  background: #f6f8f6;
+  background: var(--palette-ivory);
 }
 
 .topBar {
-  border-bottom: 1px solid #e8eee9;
-  background: #fff;
+  border-bottom: 1px solid var(--palette-border);
+  background: var(--palette-ivory);
 }
 
 .topBarInner {
@@ -38,7 +46,7 @@
 }
 
 .workspaceLabel {
-  color: #75827b;
+  color: var(--palette-violet);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -49,17 +57,17 @@
   height: 34px;
   display: grid;
   place-items: center;
-  border: 1px solid #dfe8e2;
+  border: 1px solid rgba(119, 112, 185, 0.2);
   border-radius: 50%;
-  color: #315343;
-  background: #f0f7f2;
+  color: var(--palette-violet-dark);
+  background: var(--palette-violet-soft);
   font-size: 14px;
   font-weight: 700;
 }
 
 .navWrap {
-  border-bottom: 1px solid #e8eee9;
-  background: #fff;
+  border-bottom: 1px solid var(--palette-border);
+  background: var(--palette-ivory);
 }
 
 .nav {
@@ -75,25 +83,25 @@
   align-items: center;
   padding: 0 15px;
   border-bottom: 3px solid transparent;
-  color: #65736a;
+  color: var(--palette-muted);
   font-size: 15px;
   font-weight: 600;
   transition: color 140ms ease, background 140ms ease;
 }
 
 .navLink:hover {
-  color: #087c56;
-  background: #f6fbf8;
+  color: var(--palette-violet-dark);
+  background: rgba(119, 112, 185, 0.08);
 }
 
 .navLinkActive {
-  border-bottom-color: #0eac79;
-  color: #087c56;
+  border-bottom-color: var(--palette-violet);
+  color: var(--palette-violet-dark);
 }
 
 .navLink:focus-visible,
 .brand:focus-visible {
-  outline: 3px solid rgba(14, 172, 121, 0.28);
+  outline: 3px solid rgba(119, 112, 185, 0.34);
   outline-offset: 3px;
 }
 

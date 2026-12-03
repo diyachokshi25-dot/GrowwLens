@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Papa from "papaparse";
 import styles from "../page.module.css";
 import { WorkspaceShell } from "../workspace-shell";
@@ -12,6 +13,21 @@ import { buildReviewExplorerRows } from "@/lib/review-exploration";
 import type { ReviewExplorerRow } from "@/lib/review-exploration";
 
 export default function ReviewsPage() {
+  return (
+    <Suspense
+      fallback={
+        <WorkspaceShell>
+          <div className={styles.emptyState} role="status">Loading reviews…</div>
+        </WorkspaceShell>
+      }
+    >
+      <ReviewsPageContent />
+    </Suspense>
+  );
+}
+
+function ReviewsPageContent() {
+  const searchParams = useSearchParams();
   const {
     report,
     rawReviews,
@@ -21,7 +37,7 @@ export default function ReviewsPage() {
   } = useWorkspace();
   const [search, setSearch] = useState("");
   const [ratingFilter, setRatingFilter] = useState("");
-  const [themeFilter, setThemeFilter] = useState("");
+  const [themeFilter, setThemeFilter] = useState(searchParams.get("theme") ?? "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const comments = useMemo(
@@ -56,7 +72,10 @@ export default function ReviewsPage() {
     },
     [comments, rawReviews, report.dateRange],
   );
-  const themeOptions = Array.from(new Set(reviews.map((review) => review.theme))).sort();
+  const themeOptions = useMemo(
+    () => Array.from(new Set(reviews.map((review) => review.theme))).sort(),
+    [reviews],
+  );
   const filteredReviews = useMemo(() => {
     const query = search.trim().toLowerCase();
     return reviews.filter((review) => {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import Papa from "papaparse";
 import styles from "./page.module.css";
@@ -10,7 +10,7 @@ import { useWorkspace } from "./workspace-provider";
 import { demoReport } from "@/lib/demo-report";
 import { displayDate } from "@/lib/format-date";
 import { analyzeReviews } from "@/lib/review-intelligence";
-import { buildReviewExplorerRows, summarizeReviewRatings } from "@/lib/review-exploration";
+import { buildReviewExplorerRows } from "@/lib/review-exploration";
 import { buildTemplateDraft } from "@/lib/product-outputs";
 import { clearReviewUpload, saveReviewUpload } from "@/lib/review-upload-storage";
 
@@ -27,22 +27,187 @@ export default function Home() {
     setUploadPersistenceNotice,
     sourceName,
     setSourceName,
+    drafts,
     setDrafts,
     setDraftGenerator,
   } = useWorkspace();
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isPulseOpen, setIsPulseOpen] = useState(false);
+  const investigationRef = useRef<HTMLElement>(null);
+  const waveSvgRef = useRef<SVGSVGElement>(null);
+  const redrawWaveRef = useRef<(() => void) | null>(null);
+  const wavePointerRef = useRef({ x: 0.5, y: 0.5, active: false });
+  const waveGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressWaveClickRef = useRef(false);
 
-  const ratingSummary = useMemo(
-    () =>
-      rawReviews === null
-        ? null
-        : summarizeReviewRatings(buildReviewExplorerRows(rawReviews, report.dateRange)),
+  useEffect(() => {
+    if (!isPulseOpen) return;
+    investigationRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [isPulseOpen]);
+
+  useEffect(() => {
+    const svg = waveSvgRef.current;
+    if (!svg) return;
+
+    const paths = Array.from(svg.querySelectorAll("path"));
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frameId = 0;
+
+    function drawWave(timestamp: number) {
+      const time = reducedMotion ? 0 : timestamp / 1000;
+      const pointer = wavePointerRef.current;
+
+      paths.forEach((path, index) => {
+        const points: string[] = [];
+        const layerScale = 0.28 + (index / 8) * 0.72;
+        for (let point = 0; point <= 72; point += 1) {
+          const progress = point / 72;
+          const x = 12 + progress * 396;
+          const drift = reducedMotion ? 0 : Math.sin(time * 0.8) * 0.03;
+          const shiftedProgress = progress + drift;
+          const gaussian = (center: number, width: number) =>
+            Math.exp(-Math.pow((shiftedProgress - center) / width, 2));
+          const centerPeak = reducedMotion ? 1 : 1 + Math.sin(time * 0.9) * 0.08;
+          const waveShape =
+            0.34 * gaussian(0.2, 0.07) -
+            0.52 * gaussian(0.31, 0.06) +
+            centerPeak * gaussian(0.49, 0.13) -
+            0.5 * gaussian(0.66, 0.065) +
+            0.42 * gaussian(0.82, 0.08);
+          const ambientFlow = reducedMotion
+            ? 0
+            : Math.sin(progress * Math.PI * 12 - time * 1.3) *
+              Math.sin(progress * Math.PI) *
+              0.045;
+          const pointerDistance = (progress - pointer.x) / 0.075;
+          const pointerWeight = Math.exp(-pointerDistance * pointerDistance);
+          const touchBend = pointer.active
+            ? pointerWeight *
+              ((pointer.y - 0.5) * 0.72 +
+                (reducedMotion ? 0.1 : Math.sin(time * 2.4 + index * 0.12) * 0.12))
+            : 0;
+          const y = 75 - (waveShape + ambientFlow + touchBend) * layerScale * 46;
+          points.push(`${point === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
+        }
+        path.setAttribute("d", points.join(" "));
+      });
+
+      if (!reducedMotion) frameId = window.requestAnimationFrame(drawWave);
+    }
+
+    redrawWaveRef.current = () => {
+      if (reducedMotion) {
+        window.cancelAnimationFrame(frameId);
+        frameId = window.requestAnimationFrame(drawWave);
+      }
+    };
+    frameId = window.requestAnimationFrame(drawWave);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      redrawWaveRef.current = null;
+    };
+  }, []);
+
+  function updateWavePointer(event: ReactPointerEvent<HTMLButtonElement>) {
+    const svg = waveSvgRef.current;
+    if (!svg) return;
+
+    const bounds = svg.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    wavePointerRef.current = {
+      x: Math.max(0, Math.min(1, x)),
+      y: Math.max(0, Math.min(1, y)),
+      active: x >= 0 && x <= 1 && y >= 0 && y <= 1,
+    };
+    redrawWaveRef.current?.();
+  }
+
+  function handleWavePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    suppressWaveClickRef.current = false;
+    if (event.pointerType === "mouse") return;
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    waveGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+    updateWavePointer(event);
+  }
+
+  function handleWavePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    updateWavePointer(event);
+    const gesture = waveGestureRef.current;
+    if (gesture?.pointerId === event.pointerId) {
+      gesture.moved ||= Math.hypot(
+        event.clientX - gesture.startX,
+        event.clientY - gesture.startY,
+      ) > 8;
+    }
+  }
+
+  function handleWavePointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+    const gesture = waveGestureRef.current;
+    if (gesture?.pointerId !== event.pointerId) return;
+
+    suppressWaveClickRef.current = gesture.moved;
+    waveGestureRef.current = null;
+    wavePointerRef.current.active = false;
+    redrawWaveRef.current?.();
+  }
+
+  function handleWavePointerLeave(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "mouse" || !waveGestureRef.current) {
+      wavePointerRef.current.active = false;
+      redrawWaveRef.current?.();
+    }
+  }
+
+  function handleWavePointerCancel() {
+    waveGestureRef.current = null;
+    suppressWaveClickRef.current = false;
+    wavePointerRef.current.active = false;
+    redrawWaveRef.current?.();
+  }
+
+  const recentReviews = useMemo(
+    () => rawReviews === null ? [] : buildReviewExplorerRows(rawReviews, report.dateRange),
     [rawReviews, report.dateRange],
   );
-  const identifiedThemeCount = report.themes.filter((theme) => theme.count > 0).length;
-  const topThemes = report.topThemes.filter((theme) => theme.count > 0).slice(0, 3);
-  const largestThemeCount = Math.max(...topThemes.map((theme) => theme.count), 1);
+  const topThemes = useMemo(
+    () => report.topThemes.filter((theme) => theme.count > 0).slice(0, 3),
+    [report.topThemes],
+  );
+  const themeEvidence = useMemo(
+    () =>
+      topThemes.map((theme) => {
+        const quote =
+          report.quotes.find((item) => item.theme === theme.name) ??
+          drafts.weeklyPulse.supportingQuotes.find((item) => item.theme === theme.name);
+        const review = recentReviews.find(
+          (item) => item.theme === theme.name && (item.title || item.text),
+        );
+        return {
+          theme,
+          text: quote?.text ?? [review?.title, review?.text].filter(Boolean).join(" "),
+          platform: quote?.platform ?? review?.platform ?? "",
+          date: quote?.date ?? review?.date ?? "",
+        };
+      }),
+    [drafts, recentReviews, report.quotes, topThemes],
+  );
+  const previewQuote = themeEvidence.find((item) => item.text);
   const analysisStatus = isAnalyzing
     ? "Analysis in progress"
     : error
@@ -127,182 +292,247 @@ export default function Home() {
 
   return (
     <WorkspaceShell>
-      <section className={`${styles.hero} ${styles.pageHero}`}>
-        <div>
-          <div className={styles.eyebrow}>
-            <span className={styles.statusDot} />
-            REVIEW INTELLIGENCE
-          </div>
-          <h1>Customer feedback, at a glance.</h1>
-          <p className={styles.heroCopy}>
-            See the strongest signals first. Open Reviews for customer comments,
-            or Pulse &amp; fees for the team update.
-          </p>
-        </div>
-        <label className={styles.uploadButton}>
-          <input type="file" accept=".csv,text/csv" onChange={onFileChange} />
-          {isAnalyzing ? "Analyzing reviews…" : "Upload CSV & analyze"}
-          <span aria-hidden="true">↑</span>
-        </label>
-      </section>
-
-      {error && (
-        <div className={styles.errorBanner} role="alert">
-          <span>Couldn’t analyze this file.</span> {error}
-        </div>
-      )}
-      {uploadPersistenceNotice && (
-        <div className={styles.errorBanner} role="alert">
-          <span>Uploaded CSV storage notice.</span> {uploadPersistenceNotice}
-        </div>
-      )}
-
-      <div className={styles.sourceStrip}>
-        <div className={styles.sourceIcon}>CSV</div>
-        <div>
-          <strong>{sourceName}</strong>
-          <span>{report.totalReviews.toLocaleString("en-IN")} reviews in the current report</span>
-        </div>
-        <button className={styles.textButton} onClick={resetDemo} type="button">
-          Reset to demo
-        </button>
-      </div>
-
-      <section className={styles.datasetMetaGrid} aria-label="Dataset status">
-        <div className={styles.datasetMetaItem}>
-          <span>DATA PERIOD</span>
-          <strong>{displayDate(report.dateRange.from)} – {displayDate(report.dateRange.to)}</strong>
-          <small>Latest 12-week review window</small>
-        </div>
-        <div className={styles.datasetMetaItem}>
-          <span>DATA UPDATED THROUGH</span>
-          <strong>{displayDate(report.dateRange.to)}</strong>
-          <small>Most recent review in this analysis</small>
-        </div>
-        <div className={styles.datasetMetaItem}>
-          <span>REVIEW ANALYSIS</span>
-          <strong className={isAnalyzing ? styles.statusTextActive : ""} role="status">
-            {analysisStatus}
-          </strong>
-          <small>
-            {rawReviews === null
-              ? "Aggregate snapshot; full review rows are not bundled"
-              : `${rawReviews.length.toLocaleString("en-IN")} original CSV rows loaded in this browser`}
-          </small>
-        </div>
-      </section>
-
-      <div className={styles.privacyNote}>
-        CSV analysis and its original file stay in this browser. Review excerpts
-        are sent to Groq only after you approve AI drafting on the Pulse &amp; fees page.
-      </div>
-
-      <section className={styles.statsGrid} aria-label="Review overview">
-        <article className={styles.statCard}>
-          <span className={styles.statLabel}>TOTAL REVIEWS</span>
-          <strong>{report.totalReviews.toLocaleString("en-IN")}</strong>
-          <span className={styles.statFoot}>in the analyzed period</span>
-        </article>
-        <article className={styles.statCard}>
-          <span className={styles.statLabel}>POSITIVE REVIEWS</span>
-          <strong>{ratingSummary === null || ratingSummary.rated === 0 ? "—" : ratingSummary.positive.toLocaleString("en-IN")}</strong>
-          <span className={styles.statFoot}>
-            {ratingSummary === null
-              ? "Rating totals unavailable in demo snapshot"
-              : ratingSummary.rated === 0
-                ? "No valid ratings in this period"
-                : `4–5 stars · ${ratingSummary.rated.toLocaleString("en-IN")} rated reviews`}
-          </span>
-        </article>
-        <article className={styles.statCard}>
-          <span className={styles.statLabel}>NEGATIVE REVIEWS</span>
-          <strong>{ratingSummary === null || ratingSummary.rated === 0 ? "—" : ratingSummary.negative.toLocaleString("en-IN")}</strong>
-          <span className={styles.statFoot}>
-            {ratingSummary === null
-              ? "Rating totals unavailable in demo snapshot"
-              : ratingSummary.rated === 0
-                ? "No valid ratings in this period"
-                : "1–2 stars · 3-star reviews are neutral"}
-          </span>
-        </article>
-        <article className={`${styles.statCard} ${styles.statCardAccent}`}>
-          <span className={styles.statLabel}>IDENTIFIED THEMES</span>
-          <strong>{identifiedThemeCount}</strong>
-          <span className={styles.statFoot}>themes with one or more matching reviews</span>
-        </article>
-      </section>
-
-      <div className={styles.contentGrid}>
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <span className={styles.sectionKicker}>TOP REVIEW THEMES</span>
-              <h2>What customers are talking about</h2>
+      <div className={styles.overviewPage}>
+        <section className={styles.overviewHero} aria-labelledby="overview-title">
+          <div className={styles.overviewIntro}>
+            <div className={styles.overviewEyebrow}>
+              <span />
+              CUSTOMER INTELLIGENCE
             </div>
-            <Link className={styles.textButton} href="/reviews">Inspect reviews</Link>
+            <h1 id="overview-title">Every review tells a story.</h1>
+            <p>
+              GrowwLens brings customer experiences together to uncover what
+              matters, what frustrates and what deserves attention.
+            </p>
+            <label className={`${styles.uploadButton} ${styles.overviewUploadButton}`}>
+              <input type="file" accept=".csv,text/csv" onChange={onFileChange} />
+              {isAnalyzing ? "Analyzing reviews…" : "Upload CSV and analyse"}
+              <span aria-hidden="true">↑</span>
+            </label>
           </div>
-          <div className={styles.themePreviewGrid}>
-            {topThemes.map((theme, index) => (
-              <article className={styles.themePreviewCard} key={theme.name}>
-                <div className={styles.themePreviewTop}>
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  <span>{theme.sharePct}% of reviews</span>
-                </div>
-                <h3>{theme.name}</h3>
-                <div className={styles.themePreviewCount}>
-                  <strong>{theme.count.toLocaleString("en-IN")}</strong>
-                  <span>matching reviews</span>
-                </div>
-                <div className={styles.themePreviewBar}>
-                  <div
-                    className={styles.barFill}
-                    role="img"
-                    aria-label={`${theme.count} reviews in ${theme.name}`}
-                    style={{ width: `${Math.max((theme.count / largestThemeCount) * 100, 2)}%` }}
+          <div className={styles.pulseStage}>
+            <button
+              aria-controls="customer-investigation"
+              aria-expanded={isPulseOpen}
+              className={styles.livingWaveButton}
+              onClick={(event) => {
+                if (suppressWaveClickRef.current) {
+                  event.preventDefault();
+                  suppressWaveClickRef.current = false;
+                  return;
+                }
+                setIsPulseOpen((open) => !open);
+              }}
+              onPointerCancel={handleWavePointerCancel}
+              onPointerDown={handleWavePointerDown}
+              onPointerLeave={handleWavePointerLeave}
+              onPointerMove={handleWavePointerMove}
+              onPointerUp={handleWavePointerUp}
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                className={styles.livingWave}
+                focusable="false"
+                ref={waveSvgRef}
+                viewBox="0 0 420 150"
+              >
+                {Array.from({ length: 9 }, (_, index) => (
+                  <path
+                    className={
+                      index === 8
+                        ? styles.livingWaveTraceMain
+                        : index % 2 === 0
+                          ? styles.livingWaveTraceFaint
+                          : styles.livingWaveTraceSoft
+                    }
+                    d="M12 75 C80 75 140 75 210 75 S340 75 408 75"
+                    key={index}
                   />
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className={styles.panelFoot}>
-            Showing the three highest-volume themes. {report.unclassifiedCount.toLocaleString("en-IN")} reviews did not match the fixed theme vocabulary and remain unclassified.
+                ))}
+              </svg>
+              <span className={styles.waveInstruction}>
+                {isPulseOpen
+                  ? "Close customer insights"
+                  : "Move or touch the wave · tap to explore insights"}
+                <span aria-hidden="true">{isPulseOpen ? "−" : "↘"}</span>
+              </span>
+            </button>
           </div>
         </section>
 
-        <section className={`${styles.panel} ${styles.feePanel}`}>
-          <div className={styles.panelHeader}>
+        {(error || uploadPersistenceNotice) && (
+          <div className={styles.errorBanner} role="alert">
+            {error && <><span>Couldn’t analyze this file.</span> {error}</>}
+            {uploadPersistenceNotice && (
+              <><span> Uploaded CSV storage notice.</span> {uploadPersistenceNotice}</>
+            )}
+          </div>
+        )}
+
+        <section className={styles.datasetContext} aria-label="Selected review dataset">
+          <div className={styles.datasetContextMain}>
+            <span className={styles.datasetContextLabel}>CURRENT DATASET</span>
+            <strong>{sourceName}</strong>
+            <span>
+              {report.totalReviews.toLocaleString("en-IN")} reviews ·{" "}
+              {displayDate(report.dateRange.from)} – {displayDate(report.dateRange.to)}
+            </span>
+          </div>
+          <div className={styles.datasetContextStatus}>
+            <span className={isAnalyzing ? styles.contextStatusBusy : ""} />
             <div>
-              <span className={styles.sectionKicker}>FEE CONFUSION SIGNAL</span>
-              <h2>Worth a closer look</h2>
+              <strong role="status">{analysisStatus}</strong>
+              <small>
+                {rawReviews === null
+                  ? "Precomputed demo snapshot"
+                  : `${rawReviews.length.toLocaleString("en-IN")} original rows available in this browser`}
+              </small>
             </div>
-            <span className={styles.alertIcon}>!</span>
           </div>
-          <h3>{report.feeIssue.title}</h3>
-          <p className={styles.feeSummary}>
-            {report.feeIssue.clarityCandidateCount} reviews mention a fee and a
-            clarity concern; {report.feeIssue.sellSideCandidateCount} also mention
-            selling or an order.
-          </p>
-          {report.feeIssue.evidence && (
-            <blockquote className={styles.feeQuote}>
-              “{report.feeIssue.evidence.text}”
-              <cite>{report.feeIssue.evidence.platform} · {displayDate(report.feeIssue.evidence.date)}</cite>
-            </blockquote>
+          {rawReviews !== null && (
+            <button className={styles.overviewResetButton} onClick={resetDemo} type="button">
+              Reset demo
+            </button>
           )}
-          <p className={styles.caveat}>{report.feeIssue.caveat}</p>
-          <Link className={styles.feePanelLink} href="/outputs">View fee explanation</Link>
         </section>
-      </div>
-
-      <details className={styles.methodDetails}>
-        <summary>How are themes identified?</summary>
-        <p>
-          Reviews are assigned to the first matching theme from a fixed,
-          inspectable keyword list. This is a triage layer, not semantic AI
-          clustering. Fee facts and links come from Groww&apos;s published pricing
-          and calculator pages.
+        <p className={styles.overviewPrivacy}>
+          Your uploaded CSV and review text stay in this browser. Themes are
+          identified with a transparent keyword-based triage.
         </p>
-      </details>
+
+        <section
+          aria-labelledby="investigation-title"
+          className={styles.investigationSection}
+          hidden={!isPulseOpen}
+          id="customer-investigation"
+          ref={investigationRef}
+        >
+          <div className={styles.investigationHeading}>
+            <span className={styles.overviewSectionEyebrow}>CUSTOMER INVESTIGATION</span>
+            <h2 id="investigation-title">Worth a closer look.</h2>
+            <p>
+              The most frequent themes in the current review window, with the
+              customer words that brought them into focus.
+            </p>
+          </div>
+          {themeEvidence.length > 0 ? (
+            <div className={styles.investigationList}>
+              {themeEvidence.map(({ theme, text, platform, date }, index) => (
+                <article className={styles.investigationTheme} key={theme.name}>
+                  <div className={styles.investigationThemeHeading}>
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <h3>{theme.name}</h3>
+                  </div>
+                  <div className={styles.investigationEvidence}>
+                    <span>WHAT CUSTOMERS ARE DISCUSSING</span>
+                    {text ? (
+                      <blockquote>
+                        “{text}”
+                        <cite>{[platform, date ? displayDate(date) : ""].filter(Boolean).join(" · ")}</cite>
+                      </blockquote>
+                    ) : (
+                      <p>No quoted review is available for this theme in the selected dataset.</p>
+                    )}
+                  </div>
+                  <div className={styles.investigationFooter}>
+                    <span>
+                      {theme.count.toLocaleString("en-IN")} reviews · {theme.sharePct}% of analyzed rows
+                    </span>
+                    <Link href={`/reviews?theme=${encodeURIComponent(theme.name)}`}>
+                      Explore reviews <span aria-hidden="true">↗</span>
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.overviewEmptyState}>
+              No recurring themes were identified in this dataset yet.
+            </p>
+          )}
+          <p className={styles.overviewMethodNote}>
+            Volume reflects keyword matches in this report, not a measure of
+            sentiment or proof of a trend.
+          </p>
+        </section>
+
+        <section className={styles.howItWorks} aria-labelledby="how-it-works-title">
+          <div className={styles.howItWorksHeading}>
+            <span className={styles.overviewSectionEyebrow}>A CLEARER WAY TO LISTEN</span>
+            <h2 id="how-it-works-title">From many voices to a useful next step.</h2>
+          </div>
+          <ol className={styles.processSteps}>
+            <li>
+              <span>01</span>
+              <h3>Listen</h3>
+              <p>Bring customer reviews together from the selected review dataset.</p>
+            </li>
+            <li>
+              <span>02</span>
+              <h3>Find patterns</h3>
+              <p>Spot recurring themes, concerns and fee-related confusion.</p>
+            </li>
+            <li>
+              <span>03</span>
+              <h3>Turn insights into action</h3>
+              <p>Shape a weekly pulse with evidence-backed observations and product ideas.</p>
+            </li>
+          </ol>
+        </section>
+
+        <section className={styles.pulsePreview} aria-labelledby="pulse-preview-title">
+          <div className={styles.pulsePreviewIntro}>
+            <span className={styles.overviewSectionEyebrow}>THE OUTPUT</span>
+            <h2 id="pulse-preview-title">A weekly pulse, grounded in customer evidence.</h2>
+            <p>{drafts.weeklyPulse.summary}</p>
+            <Link href="/outputs#weekly-product-pulse" className={styles.pulsePreviewLink}>
+              Explore the full Weekly Product Pulse <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+          <article className={styles.pulsePreviewNote}>
+            <div className={styles.previewNoteTopline}>
+              <span>WEEKLY PRODUCT PULSE</span>
+              <span>{report.totalReviews.toLocaleString("en-IN")} reviews</span>
+            </div>
+            <h3>Key customer themes</h3>
+            {topThemes.length > 0 ? (
+              <ul className={styles.previewThemeList}>
+                {topThemes.map((theme) => (
+                  <li key={theme.name}>
+                    <span>{theme.name}</span>
+                    <span>{theme.count.toLocaleString("en-IN")}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.overviewEmptyState}>No themes are available for this dataset.</p>
+            )}
+            {previewQuote && (
+              <blockquote className={styles.previewQuote}>
+                “{previewQuote.text}”
+                <cite>{previewQuote.platform} · {displayDate(previewQuote.date)}</cite>
+              </blockquote>
+            )}
+            {drafts.weeklyPulse.actionIdeas[0] && (
+              <div className={styles.previewAction}>
+                <span>A PRODUCT IDEA</span>
+                <p>{drafts.weeklyPulse.actionIdeas[0]}</p>
+              </div>
+            )}
+          </article>
+        </section>
+
+        <details className={styles.overviewMethodDetails}>
+          <summary>How are themes identified?</summary>
+          <p>
+            Reviews are assigned to the first matching theme from a fixed,
+            inspectable keyword list. This is a triage layer, not semantic AI
+            clustering. The analysis uses the latest 12-week window in the
+            selected dataset.
+          </p>
+        </details>
+      </div>
     </WorkspaceShell>
   );
 }

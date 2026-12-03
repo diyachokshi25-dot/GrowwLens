@@ -105,7 +105,7 @@ export default function OutputsPage() {
       </div>
 
       <div className={styles.outputsGrid}>
-        <article className={styles.outputCard}>
+        <article className={styles.outputCard} id="weekly-product-pulse">
           <div className={styles.outputTitle}>
             <span className={styles.outputIcon}>01</span>
             <div>
