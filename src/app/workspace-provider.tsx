@@ -49,7 +49,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setRawReviews(upload.rows);
         setSourceCsvFile(upload.file);
         setSourceName(upload.file.name);
-        setDrafts(buildTemplateDraft(restoredReport));
+        setDrafts(buildTemplateDraft(restoredReport, undefined, upload.rows));
         setDraftGenerator("template");
       })
       .catch(() => {

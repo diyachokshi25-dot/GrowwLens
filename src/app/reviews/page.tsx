@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Papa from "papaparse";
 import styles from "../page.module.css";
 import { WorkspaceShell } from "../workspace-shell";
@@ -7,6 +8,8 @@ import { useWorkspace } from "../workspace-provider";
 import { displayDate } from "@/lib/format-date";
 import { buildReviewExportRows } from "@/lib/review-export";
 import type { ReviewQuote } from "@/lib/review-intelligence";
+import { buildReviewExplorerRows } from "@/lib/review-exploration";
+import type { ReviewExplorerRow } from "@/lib/review-exploration";
 
 export default function ReviewsPage() {
   const {
@@ -16,16 +19,59 @@ export default function ReviewsPage() {
     sourceName,
     uploadPersistenceNotice,
   } = useWorkspace();
-  const comments = [report.feeIssue.evidence, ...report.quotes]
-    .filter((quote): quote is ReviewQuote => quote !== null)
-    .filter(
-      (quote, index, quotes) =>
-        quotes.findIndex(
-        (candidate) =>
-          candidate.date === quote.date &&
-          candidate.text === quote.text,
-        ) === index,
-    );
+  const [search, setSearch] = useState("");
+  const [ratingFilter, setRatingFilter] = useState("");
+  const [themeFilter, setThemeFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const comments = useMemo(
+    () =>
+      [report.feeIssue.evidence, ...report.quotes]
+        .filter((quote): quote is ReviewQuote => quote !== null)
+        .filter(
+          (quote, index, quotes) =>
+            quotes.findIndex(
+              (candidate) =>
+                candidate.date === quote.date &&
+                candidate.text === quote.text,
+            ) === index,
+        ),
+    [report.feeIssue.evidence, report.quotes],
+  );
+  const reviews = useMemo<ReviewExplorerRow[]>(
+    () => {
+      const entries =
+        rawReviews === null
+        ? comments.map((comment, index) => ({
+            id: `snapshot-${comment.date}-${index}`,
+            date: comment.date,
+            title: "",
+            text: comment.text,
+            platform: comment.platform,
+            rating: comment.rating,
+            theme: comment.theme,
+          }))
+        : buildReviewExplorerRows(rawReviews, report.dateRange);
+      return entries.sort((a, b) => b.date.localeCompare(a.date));
+    },
+    [comments, rawReviews, report.dateRange],
+  );
+  const themeOptions = Array.from(new Set(reviews.map((review) => review.theme))).sort();
+  const filteredReviews = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return reviews.filter((review) => {
+      if (query && !`${review.title} ${review.text} ${review.platform} ${review.theme}`.toLowerCase().includes(query)) {
+        return false;
+      }
+      if (ratingFilter === "unrated" && review.rating !== null) return false;
+      if (ratingFilter && ratingFilter !== "unrated" && review.rating !== Number(ratingFilter)) return false;
+      if (themeFilter && review.theme !== themeFilter) return false;
+      if (dateFrom && review.date < dateFrom) return false;
+      if (dateTo && review.date > dateTo) return false;
+      return true;
+    });
+  }, [dateFrom, dateTo, ratingFilter, reviews, search, themeFilter]);
+  const hasActiveFilters = Boolean(search || ratingFilter || themeFilter || dateFrom || dateTo);
 
   function downloadReviews() {
     if (sourceCsvFile) {
@@ -110,64 +156,116 @@ export default function ReviewsPage() {
         <div>
           <strong>{sourceName}</strong>
           <span>
-            {comments.length} selected excerpts · {displayDate(report.dateRange.from)} –{" "}
+            {reviews.length.toLocaleString("en-IN")} {rawReviews === null ? "available excerpts" : "original reviews"} · {displayDate(report.dateRange.from)} –{" "}
             {displayDate(report.dateRange.to)}
           </span>
         </div>
         {!hasFullSource && (
           <p className={styles.downloadHint} role="note">
-            {uploadPersistenceNotice
-              ? `${uploadPersistenceNotice} Download reviews returns the bundled demo CSV.`
-              : "Demo mode downloads the bundled reviews_sample.csv. Upload another CSV on Overview to download that original file instead."}
+            The demo report contains selected excerpts rather than its full 5,500-review source. Upload a CSV on Overview to search and filter every original row.
+            {uploadPersistenceNotice ? ` ${uploadPersistenceNotice}` : ""}
           </p>
         )}
       </div>
 
       <div className={styles.commentsIntro}>
         <div>
-          <span className={styles.sectionKicker}>SELECTED REVIEW EXCERPTS</span>
-          <h2>Start with the signal. Expand to read more.</h2>
+          <span className={styles.sectionKicker}>REVIEW EVIDENCE</span>
+          <h2>Find the reviews behind each theme.</h2>
         </div>
         <p>
-          These are human-readable examples, not a complete list of every review
-          in the uploaded file.
+          Uploaded reviews are shown with their original text and the same first-match theme used by the analysis.
         </p>
       </div>
 
-      <section className={styles.reviewList} aria-label="Expandable customer review comments">
-        {comments.map((comment, index) => (
-          <details className={styles.reviewCard} key={`${comment.theme}-${comment.date}-${index}`}>
-            <summary className={styles.reviewSummary}>
+      <section className={styles.reviewFilterPanel} aria-label="Review search and filters">
+        <label className={`${styles.filterField} ${styles.searchFilter}`}>
+          <span>Search reviews</span>
+          <input
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search review text, platform, or theme"
+            type="search"
+            value={search}
+          />
+        </label>
+        <label className={styles.filterField}>
+          <span>Rating</span>
+          <select onChange={(event) => setRatingFilter(event.target.value)} value={ratingFilter}>
+            <option value="">All ratings</option>
+            <option value="5">5 stars</option>
+            <option value="4">4 stars</option>
+            <option value="3">3 stars</option>
+            <option value="2">2 stars</option>
+            <option value="1">1 star</option>
+            <option value="unrated">Unrated</option>
+          </select>
+        </label>
+        <label className={styles.filterField}>
+          <span>Theme</span>
+          <select onChange={(event) => setThemeFilter(event.target.value)} value={themeFilter}>
+            <option value="">All themes</option>
+            {themeOptions.map((theme) => <option key={theme} value={theme}>{theme}</option>)}
+          </select>
+        </label>
+        <label className={styles.filterField}>
+          <span>From date</span>
+          <input
+            max={report.dateRange.to}
+            min={report.dateRange.from}
+            onChange={(event) => setDateFrom(event.target.value)}
+            type="date"
+            value={dateFrom}
+          />
+        </label>
+        <label className={styles.filterField}>
+          <span>To date</span>
+          <input
+            max={report.dateRange.to}
+            min={report.dateRange.from}
+            onChange={(event) => setDateTo(event.target.value)}
+            type="date"
+            value={dateTo}
+          />
+        </label>
+      </section>
+
+      <div className={styles.reviewResultsHeader} aria-live="polite">
+        <span><strong>{filteredReviews.length.toLocaleString("en-IN")}</strong> of {reviews.length.toLocaleString("en-IN")} reviews</span>
+        {hasActiveFilters && (
+          <button
+            className={styles.textButton}
+            onClick={() => {
+              setSearch("");
+              setRatingFilter("");
+              setThemeFilter("");
+              setDateFrom("");
+              setDateTo("");
+            }}
+            type="button"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      <section className={styles.reviewList} aria-label="Customer reviews">
+        {filteredReviews.map((review) => (
+          <article className={styles.reviewCard} key={review.id}>
+            <div className={styles.reviewEntryHeader}>
               <div className={styles.reviewMeta}>
-                <span className={styles.reviewTheme}>{comment.theme}</span>
-                <span>{comment.rating ? `${comment.rating}★` : "Unrated"}</span>
-                <span>{comment.platform}</span>
-                <span>{displayDate(comment.date)}</span>
+                <span className={styles.reviewTheme}>{review.theme}</span>
+                <span>{review.rating === null ? "Unrated" : `${review.rating}★`}</span>
               </div>
-              <p>
-                {comment.text.length > 150
-                  ? `${comment.text.slice(0, 147).trimEnd()}...`
-                  : comment.text}
-              </p>
-              <span className={styles.expandLabel}>
-                <span className={styles.closedLabel}>Read excerpt</span>
-                <span className={styles.openLabel}>Close excerpt</span>
-                <span className={styles.expandIcon} aria-hidden="true">⌄</span>
-              </span>
-            </summary>
-            <div className={styles.reviewExpanded}>
-              <blockquote>“{comment.text}”</blockquote>
-              <p>
-                This excerpt was selected as a lower-rated or fee-clarity example
-                from its theme. Treat it as qualitative evidence, not proof of a
-                general customer trend.
-              </p>
+              <span className={styles.reviewDate}>{displayDate(review.date)}</span>
             </div>
-          </details>
+            {review.title && <h3 className={styles.reviewTitle}>{review.title}</h3>}
+            <p className={styles.reviewEntryText}>{review.text || "No review text was provided."}</p>
+            <div className={styles.reviewEntryFooter}>{review.platform}</div>
+          </article>
         ))}
-        {comments.length === 0 && (
+        {filteredReviews.length === 0 && (
           <div className={styles.emptyState}>
-            No qualifying comments were found in this report.
+            No reviews match these search terms and filters.
           </div>
         )}
       </section>

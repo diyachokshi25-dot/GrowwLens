@@ -1985,3 +1985,634 @@
     padding: 16px;
   }
 }
+
+.statCardAccent {
+  background: #f2faf5;
+}
+
+.feePanel {
+  background: #fff;
+}
+
+.datasetMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 0;
+}
+
+.datasetMetaItem {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 15px 17px;
+  border: 1px solid #e5ebe6;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.datasetMetaItem > span,
+.workflowToolStatuses > div > span {
+  color: #78867d;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.75px;
+}
+
+.datasetMetaItem strong {
+  color: #26382d;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.datasetMetaItem small {
+  color: #78867d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.statusTextActive {
+  color: #087c56 !important;
+}
+
+.statsGrid {
+  margin-top: 16px;
+}
+
+.statCard {
+  box-shadow: 0 2px 6px rgba(24, 45, 31, 0.025);
+}
+
+.themePreviewGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin: 20px 0;
+}
+
+.themePreviewCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 13px;
+  padding: 15px;
+  border: 1px solid #e6ece7;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.themePreviewTop,
+.themePreviewCount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.themePreviewTop {
+  color: #78867d;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.themePreviewTop span:first-child {
+  color: #138258;
+  letter-spacing: 0.5px;
+}
+
+.themePreviewCard h3 {
+  min-height: 42px;
+  margin: 0;
+  color: #2b3c31;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.themePreviewCount {
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.themePreviewCount strong {
+  color: #22372a;
+  font-size: 21px;
+}
+
+.themePreviewCount span {
+  color: #78867d;
+  font-size: 12px;
+}
+
+.themePreviewBar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #edf2ee;
+}
+
+.themePreviewBar .barFill {
+  min-width: 4px;
+  background: #0eac79;
+}
+
+.feePanelLink {
+  display: inline-flex;
+  margin-top: 13px;
+  color: #087c56;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.feePanelLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reviewFilterPanel {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 18px 0 12px;
+  padding: 16px;
+  border: 1px solid #e5ebe6;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.filterField {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.filterField > span {
+  color: #536258;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.filterField input,
+.filterField select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid #dfe7e1;
+  border-radius: 8px;
+  color: #2d3e33;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.filterField input:focus-visible,
+.filterField select:focus-visible {
+  outline: 3px solid rgba(14, 172, 121, 0.2);
+  outline-offset: 1px;
+  border-color: #70c69f;
+}
+
+.reviewResultsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 2px 12px;
+  color: #728078;
+  font-size: 13px;
+}
+
+.reviewResultsHeader strong {
+  color: #26382d;
+}
+
+.reviewEntryHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reviewEntryHeader .reviewMeta {
+  gap: 8px;
+}
+
+.reviewTheme {
+  padding: 5px 8px;
+  border: 1px solid #dceee3;
+  border-radius: 99px;
+  background: #f3faf5;
+}
+
+.reviewDate {
+  flex-shrink: 0;
+  color: #78867d;
+  font-size: 13px;
+}
+
+.reviewTitle {
+  margin: 15px 0 0;
+  color: #2a3c31;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.reviewEntryText {
+  margin: 12px 0 16px;
+  color: #34483b;
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.reviewEntryFooter {
+  padding-top: 12px;
+  border-top: 1px solid #edf1ed;
+  color: #7b8980;
+  font-size: 12px;
+}
+
+.workflowMap {
+  margin: 18px 0;
+}
+
+.workflowSteps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflowStep {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 126px;
+  padding: 13px;
+  border: 1px solid #e2e9e3;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.workflowStep:not(:last-child)::after {
+  position: absolute;
+  top: 21px;
+  right: -12px;
+  z-index: 1;
+  color: #8c9a90;
+  content: "→";
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.workflowStep[data-state="complete"] {
+  border-color: #cce8d7;
+  background: #f7fcf8;
+}
+
+.workflowStep[data-state="active"] {
+  border-color: #8ad2ae;
+  box-shadow: 0 0 0 2px rgba(14, 172, 121, 0.08);
+}
+
+.workflowStep[data-state="attention"] {
+  border-color: #efc8bc;
+  background: #fff9f7;
+}
+
+.workflowStepNumber {
+  color: #14835b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+.workflowStep strong {
+  color: #26382d;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.workflowStep small {
+  color: #738178;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.workflowToolStatuses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.workflowToolStatuses > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 12px 14px;
+  border: 1px solid #e8eee9;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.workflowToolStatuses > div > strong {
+  color: #68776e;
+  font-size: 12px;
+}
+
+.workflowToolStatuses > div > strong[data-state="success"] {
+  color: #11754f;
+}
+
+.workflowToolStatuses > div > strong[data-state="failed"] {
+  color: #a53d33;
+}
+
+.workflowToolStatuses > div > strong[data-state="running"] {
+  color: #8a6413;
+}
+
+.workflowToolStatuses > div > small {
+  grid-column: 1 / -1;
+  color: #7a887f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workflowToolStatuses > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #7a887f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pulseInsightGrid {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.pulseInsightCard {
+  display: grid;
+  gap: 14px;
+  padding: 17px;
+  border: 1px solid #e4ebe5;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.pulseInsightRank {
+  color: #138258;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.pulseInsightCard h3 {
+  margin: -7px 0 0;
+  color: #25382c;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.pulseInsightSignal,
+.pulseInsightQuote,
+.pulseInsightAction {
+  display: grid;
+  gap: 7px;
+}
+
+.pulseInsightSignal > span,
+.pulseInsightQuote > span,
+.pulseInsightAction > span,
+.feeSectionLabel,
+.feeLastChecked > span {
+  color: #718077;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.75px;
+}
+
+.pulseInsightSignal > strong {
+  color: #27392e;
+  font-size: 16px;
+}
+
+.pulseInsightSignal p,
+.pulseInsightAction p,
+.pulseInsightQuote > p {
+  margin: 0;
+  color: #536258;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pulseInsightQuote blockquote {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid #a8ddc0;
+  border-radius: 0 8px 8px 0;
+  color: #36493c;
+  background: #f7fbf8;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.pulseInsightQuote cite,
+.feeIssueSection cite {
+  display: block;
+  margin-top: 7px;
+  color: #7d8a81;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.pulseInsightAction {
+  padding-top: 12px;
+  border-top: 1px solid #edf1ed;
+}
+
+.pulseEvidenceNote {
+  margin: 14px 0 0;
+  color: #78867d;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.feeIssueSection,
+.feeExplanationSection,
+.feeSourcesSection {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #e9efea;
+}
+
+.feeIssueSection h3 {
+  margin: 10px 0 8px;
+  color: #293a30;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.feeIssueSection p,
+.feeIssueSection small {
+  display: block;
+  margin: 0;
+  color: #617067;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.feeIssueSection blockquote {
+  margin: 13px 0;
+  padding: 12px 14px;
+  border-left: 3px solid #abdcbc;
+  color: #425348;
+  background: #f7fbf8;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.feeIssueSection small {
+  color: #78867d;
+  font-size: 12px;
+}
+
+.feeExplanationSection .feeBullets {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.feeSourcesSection {
+  padding-top: 14px;
+}
+
+.feeSourcesSection a:first-of-type {
+  margin-top: 6px;
+}
+
+.feeSourcesSection a {
+  font-size: 13px;
+}
+
+.feeLastChecked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e5ece6;
+  border-radius: 9px;
+  background: #f8faf8;
+}
+
+.feeLastChecked strong {
+  color: #33453a;
+  font-size: 13px;
+}
+
+@media (max-width: 1000px) {
+  .reviewFilterPanel {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .searchFilter {
+    grid-column: span 3;
+  }
+
+  .workflowSteps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .workflowStep:nth-child(3n)::after {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .themePreviewGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .themePreviewCard h3 {
+    min-height: 0;
+  }
+
+  .workflowSteps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflowStep:nth-child(3n)::after {
+    display: block;
+  }
+
+  .workflowStep:nth-child(2n)::after {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .datasetMetaGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .datasetMetaItem {
+    padding: 13px 14px;
+  }
+
+  .reviewFilterPanel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .searchFilter {
+    grid-column: span 2;
+  }
+
+  .reviewResultsHeader {
+    align-items: flex-start;
+  }
+
+  .reviewEntryHeader {
+    flex-direction: column;
+  }
+
+  .workflowSteps {
+    grid-template-columns: 1fr;
+  }
+
+  .workflowStep {
+    min-height: auto;
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: center;
+    gap: 5px 10px;
+  }
+
+  .workflowStepNumber {
+    grid-row: span 2;
+  }
+
+  .workflowStep:not(:last-child)::after,
+  .workflowStep:nth-child(3n)::after,
+  .workflowStep:nth-child(2n)::after {
+    display: none;
+  }
+
+  .workflowToolStatuses {
+    grid-template-columns: 1fr;
+  }
+
+  .workflowToolStatuses > p {
+    grid-column: 1;
+  }
+}

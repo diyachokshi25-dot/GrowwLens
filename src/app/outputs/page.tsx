@@ -4,7 +4,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import styles from "../page.module.css";
 import { WorkspaceShell } from "../workspace-shell";
 import { useWorkspace } from "../workspace-provider";
-import { buildTemplateDraft, countPulseWords, isProductDrafts } from "@/lib/product-outputs";
+import {
+  buildTemplateDraft,
+  completePulseQuotes,
+  countPulseWords,
+  isProductDrafts,
+} from "@/lib/product-outputs";
 import { buildMailtoUrl, buildProductEmailDraft } from "@/lib/product-email";
 import { getWeeklyRunId } from "@/lib/workflow-run-id";
 import type {
@@ -56,6 +61,7 @@ function renderEmailBody(body: string) {
 export default function OutputsPage() {
   const {
     report,
+    rawReviews,
     sourceName,
     drafts,
     setDrafts,
@@ -83,6 +89,33 @@ export default function OutputsPage() {
   const [workflowActionResults, setWorkflowActionResults] = useState<
     Partial<Record<WorkflowAction, WorkflowActionResult>>
   >({});
+  const notionResult = workflowActionResults.notion;
+  const gmailResult = workflowActionResults.gmail;
+  const hasRunningAction = [notionResult, gmailResult].some((result) => result?.status === "running");
+  const hasFailedAction = [notionResult, gmailResult].some((result) => result?.status === "failed");
+  const hasSuccessfulAction = [notionResult, gmailResult].some((result) => result?.status === "success");
+  const hasActionResult = Boolean(notionResult || gmailResult);
+  const allActionsSucceeded =
+    notionResult?.status === "success" && gmailResult?.status === "success";
+  const approvalStepStatus = allActionsSucceeded
+    ? "Actions completed"
+    : hasRunningAction || isExecutingActions
+      ? "Running"
+      : hasFailedAction
+        ? "Action failed"
+        : hasSuccessfulAction
+          ? "Partial success"
+          : hasActionResult
+            ? "Awaiting result"
+            : "Awaiting explicit approval";
+  const approvalStepState = allActionsSucceeded
+    ? "complete"
+    : hasRunningAction || isExecutingActions
+      ? "active"
+      : hasFailedAction || hasSuccessfulAction
+        ? "attention"
+        : "pending";
+  const pulseThemes = report.topThemes.filter((theme) => theme.count > 0).slice(0, 3);
 
   const refreshWorkflowStatus = useCallback(async () => {
     if (!approvalPayload || !workflowAuthenticated) return;
@@ -222,7 +255,7 @@ export default function OutputsPage() {
   }
 
   function createLocalDraft() {
-    setDrafts(buildTemplateDraft(report));
+    setDrafts(buildTemplateDraft(report, undefined, rawReviews ?? undefined));
     setDraftGenerator("template");
     setDraftError("");
   }
@@ -262,7 +295,7 @@ export default function OutputsPage() {
         throw new Error("The generation service returned an invalid draft.");
       }
 
-      setDrafts(payload.drafts);
+      setDrafts(completePulseQuotes(payload.drafts, report, rawReviews ?? undefined));
       setDraftGenerator("groq");
     } catch (generationError) {
       setDraftError(
@@ -444,6 +477,74 @@ export default function OutputsPage() {
         </div>
       </div>
 
+      <section className={`${styles.panel} ${styles.workflowMap}`} aria-labelledby="workflow-map-title">
+        <div className={styles.panelHeader}>
+          <div>
+            <span className={styles.sectionKicker}>WORKFLOW</span>
+            <h2 id="workflow-map-title">From review data to approved sharing</h2>
+          </div>
+          <span className={styles.smallPill}>HUMAN APPROVAL REQUIRED</span>
+        </div>
+        <ol className={styles.workflowSteps}>
+          <li className={styles.workflowStep} data-state="complete">
+            <span className={styles.workflowStepNumber}>01</span>
+            <strong>Upload</strong>
+            <small>{rawReviews === null ? "Demo snapshot loaded" : "CSV loaded"}</small>
+          </li>
+          <li className={styles.workflowStep} data-state="complete">
+            <span className={styles.workflowStepNumber}>02</span>
+            <strong>Analyse</strong>
+            <small>Current report ready</small>
+          </li>
+          <li className={styles.workflowStep} data-state={pulseThemes.length > 0 ? "complete" : "pending"}>
+            <span className={styles.workflowStepNumber}>03</span>
+            <strong>Identify themes</strong>
+            <small>{report.themes.filter((theme) => theme.count > 0).length} themes identified</small>
+          </li>
+          <li className={styles.workflowStep} data-state={isGenerating ? "active" : "complete"}>
+            <span className={styles.workflowStepNumber}>04</span>
+            <strong>Generate pulse</strong>
+            <small>{isGenerating ? "Drafting…" : `${draftGenerator === "groq" ? "AI" : "Template"} draft ready`}</small>
+          </li>
+          <li
+            className={styles.workflowStep}
+            data-state={isApprovalDialogOpen ? "active" : approvalPayload ? "complete" : "pending"}
+          >
+            <span className={styles.workflowStepNumber}>05</span>
+            <strong>Review</strong>
+            <small>
+              {isApprovalDialogOpen
+                ? "Review screen open"
+                : approvalPayload
+                  ? "Approval preview prepared"
+                  : "Not started"}
+            </small>
+          </li>
+          <li className={styles.workflowStep} data-state={approvalStepState}>
+            <span className={styles.workflowStepNumber}>06</span>
+            <strong>Approve</strong>
+            <small>{approvalStepStatus}</small>
+          </li>
+        </ol>
+        <div className={styles.workflowToolStatuses} aria-label="External action statuses" aria-live="polite">
+          <div>
+            <span>Notion append</span>
+            <strong data-state={notionResult?.status ?? "pending"}>
+              {notionResult ? capitalize(notionResult.status) : "Not run"}
+            </strong>
+            <small>{notionResult?.message ?? "Requires an approved action."}</small>
+          </div>
+          <div>
+            <span>Gmail draft</span>
+            <strong data-state={gmailResult?.status ?? "pending"}>
+              {gmailResult ? capitalize(gmailResult.status) : "Not run"}
+            </strong>
+            <small>{gmailResult?.message ?? "Requires an approved action."}</small>
+          </div>
+          <p>Session unlock does not verify destination access. A tool is confirmed only when an approved action returns success.</p>
+        </div>
+      </section>
+
       <section className={styles.panel}>
         <div className={styles.panelHeader}>
           <div>
@@ -504,32 +605,46 @@ export default function OutputsPage() {
           </div>
           <p className={styles.outputSummary}>{drafts.weeklyPulse.summary}</p>
 
-          <div className={styles.outputSubhead}>TOP THEMES</div>
-          <ul className={styles.outputThemeList}>
-            {drafts.weeklyPulse.topThemes.map((theme) => <li key={theme}>{theme}</li>)}
-          </ul>
+          <div className={styles.pulseInsightGrid}>
+            {pulseThemes.map((theme, index) => {
+              const quote = drafts.weeklyPulse.supportingQuotes.find(
+                (candidate) => candidate.theme === theme.name,
+              );
+              const action = drafts.weeklyPulse.actionIdeas[index];
+              return (
+                <article className={styles.pulseInsightCard} key={theme.name}>
+                  <div className={styles.pulseInsightRank}>THEME {String(index + 1).padStart(2, "0")}</div>
+                  <h3>{theme.name}</h3>
+                  <section className={styles.pulseInsightSignal}>
+                    <span>KEY OBSERVATION</span>
+                    <strong>{theme.count.toLocaleString("en-IN")} reviews</strong>
+                    <p>{theme.sharePct}% of the analyzed rows matched this theme in the selected period.</p>
+                  </section>
+                  <section className={styles.pulseInsightQuote}>
+                    <span>SUPPORTING CUSTOMER QUOTE</span>
+                    {quote ? (
+                      <blockquote>“{quote.text}”<cite>{quote.platform} · {quote.date}</cite></blockquote>
+                    ) : (
+                      <p>No selected quote is available for this theme in the current report.</p>
+                    )}
+                  </section>
+                  <section className={styles.pulseInsightAction}>
+                    <span>PRODUCT ACTION</span>
+                    <p>{action ?? "No product action was generated for this theme."}</p>
+                  </section>
+                </article>
+              );
+            })}
+          </div>
 
           <div className={styles.observationCard}>
             <div className={styles.outputSubhead}>KEY OBSERVATION</div>
             <p className={styles.outputObservation}>{drafts.weeklyPulse.keyObservation}</p>
           </div>
 
-          <div className={styles.outputSubhead}>PRODUCT ACTION IDEAS</div>
-          <ol className={styles.outputActions}>
-            {drafts.weeklyPulse.actionIdeas.map((idea) => <li key={idea}>{idea}</li>)}
-          </ol>
-
-          <details className={styles.outputDetails}>
-            <summary>Show supporting customer quotes</summary>
-            <div className={styles.outputQuotes}>
-              {drafts.weeklyPulse.supportingQuotes.map((quote, index) => (
-                <blockquote key={`${quote.theme}-${quote.date}-${index}`}>
-                  “{quote.text}”
-                  <cite>{quote.theme} · {quote.date}</cite>
-                </blockquote>
-              ))}
-            </div>
-          </details>
+          <p className={styles.pulseEvidenceNote}>
+            Theme counts are keyword matches, not sentiment rates or proof of a trend. Actions are recommendations, not measured outcomes.
+          </p>
         </article>
 
         <article className={styles.outputCard}>
@@ -540,22 +655,40 @@ export default function OutputsPage() {
               <span>Neutral · source-checked · facts-only</span>
             </div>
           </div>
-          <div className={styles.feeSnippetContext}>
-            <strong>From the review signal</strong>
-            <span>{report.feeIssue.title}</span>
-          </div>
-          <ul className={styles.feeBullets}>
-            {drafts.feeExplainer.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
-          </ul>
-          <div className={styles.sourceLinks}>
-            <span className={styles.outputSubhead}>OFFICIAL SOURCES</span>
-            {drafts.feeExplainer.sourceLinks.map((source) => (
+          <section className={styles.feeIssueSection}>
+            <span className={styles.feeSectionLabel}>IDENTIFIED FEE CONFUSION</span>
+            <h3>{report.feeIssue.title}</h3>
+            <p>
+              {report.feeIssue.clarityCandidateCount} reviews mention a fee and a
+              clarity concern; {report.feeIssue.sellSideCandidateCount} also mention
+              selling or an order.
+            </p>
+            {report.feeIssue.evidence && (
+              <blockquote>
+                “{report.feeIssue.evidence.text}”
+                <cite>{report.feeIssue.evidence.platform} · {report.feeIssue.evidence.date}</cite>
+              </blockquote>
+            )}
+            <small>{report.feeIssue.caveat}</small>
+          </section>
+          <section className={styles.feeExplanationSection}>
+            <span className={styles.feeSectionLabel}>CUSTOMER EXPLANATION</span>
+            <ul className={styles.feeBullets}>
+              {drafts.feeExplainer.bullets.slice(0, 6).map((bullet) => <li key={bullet}>{bullet}</li>)}
+            </ul>
+          </section>
+          <section className={`${styles.sourceLinks} ${styles.feeSourcesSection}`}>
+            <span className={styles.feeSectionLabel}>OFFICIAL SOURCES</span>
+            {drafts.feeExplainer.sourceLinks.slice(0, 2).map((source) => (
               <a href={source.url} key={source.url} target="_blank" rel="noreferrer">
                 {source.label}<span aria-hidden="true">↗</span>
               </a>
             ))}
-          </div>
-          <p className={styles.lastChecked}>Last checked: {drafts.feeExplainer.lastChecked}</p>
+          </section>
+          <footer className={styles.feeLastChecked}>
+            <span>LAST CHECKED</span>
+            <strong>{drafts.feeExplainer.lastChecked}</strong>
+          </footer>
         </article>
       </div>
 
@@ -588,9 +721,9 @@ export default function OutputsPage() {
           </span>
         </div>
         <p className={styles.workflowDescription}>
-          Save the weekly entry to the Notion log and create an unsent Gmail
-          draft. The review screen shows both destinations and the exact content
-          before either action runs.
+          Review the exact content and destinations before requesting either
+          action. Notion and Gmail access are not considered verified until an
+          approved action returns success.
         </p>
         {workflowAuthenticated ? (
           <div className={styles.workflowSessionRow}>

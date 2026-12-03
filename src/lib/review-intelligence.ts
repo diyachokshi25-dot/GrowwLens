@@ -96,8 +96,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 84;
 
 function value(row: ReviewRow, key: string): string {
-  const found = Object.entries(row).find(([name]) => name.trim().toLowerCase() === key);
-  return String(found?.[1] ?? "").trim();
+  return getReviewField(row, key).trim();
+}
+
+export function getReviewField(row: ReviewRow, key: string): string {
+  const found = Object.entries(row).find(
+    ([name]) => name.trim().toLowerCase() === key.trim().toLowerCase(),
+  );
+  return String(found?.[1] ?? "");
 }
 
 function hasAny(text: string, terms: string[]): boolean {
@@ -109,9 +115,19 @@ function parseRating(raw: string): number | null {
   return Number.isFinite(parsed) ? Math.round(parsed) : null;
 }
 
+export function getReviewRating(row: ReviewRow): number | null {
+  return parseRating(value(row, "rating"));
+}
+
 function shortDate(raw: string): string {
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
+}
+
+export function getReviewDate(row: ReviewRow): string | null {
+  const raw = value(row, "review_date");
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : null;
 }
 
 function reviewText(row: ReviewRow): string {
@@ -120,6 +136,14 @@ function reviewText(row: ReviewRow): string {
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function findTheme(lowerText: string): string | null {
+  return THEME_RULES.find(({ terms }) => hasAny(lowerText, terms))?.name ?? null;
+}
+
+export function getReviewTheme(row: ReviewRow): string | null {
+  return findTheme(reviewText(row).toLowerCase());
 }
 
 function makeQuote(row: ReviewRow, theme: string, text: string): ReviewQuote {
@@ -132,7 +156,7 @@ function makeQuote(row: ReviewRow, theme: string, text: string): ReviewQuote {
   };
 }
 
-export function analyzeReviews(rows: ReviewRow[]): ReviewIntelligence {
+export function getRecentReviewRows(rows: ReviewRow[]): ReviewRow[] {
   const datedRows = rows
     .map((row) => ({ row, date: Date.parse(value(row, "review_date")) }))
     .filter((entry) => Number.isFinite(entry.date));
@@ -147,6 +171,13 @@ export function analyzeReviews(rows: ReviewRow[]): ReviewIntelligence {
   if (recentRows.length === 0) {
     throw new Error("No reviews were found in the latest 12 weeks of the CSV.");
   }
+  return recentRows.map(({ row }) => row);
+}
+
+export function analyzeReviews(rows: ReviewRow[]): ReviewIntelligence {
+  const recentRows = getRecentReviewRows(rows);
+  const recentDates = recentRows.map((row) => Date.parse(value(row, "review_date")));
+  const latestDate = Math.max(...recentDates);
 
   const counts = new Map(THEME_RULES.map(({ name }) => [name, 0]));
   const themeReviews = new Map(THEME_RULES.map(({ name }) => [name, [] as ReviewQuote[]]));
@@ -155,10 +186,10 @@ export function analyzeReviews(rows: ReviewRow[]): ReviewIntelligence {
   let feeMentionCount = 0;
   let unclassifiedCount = 0;
 
-  for (const { row } of recentRows) {
+  for (const row of recentRows) {
     const text = reviewText(row);
     const lowerText = text.toLowerCase();
-    const theme = THEME_RULES.find(({ terms }) => hasAny(lowerText, terms))?.name;
+    const theme = findTheme(lowerText);
     const feeMention = hasAny(lowerText, FEE_TERMS);
     const feeClarity = feeMention && hasAny(lowerText, FEE_CLARITY_TERMS);
     const sellSideContext = feeClarity && hasAny(lowerText, SELL_SIDE_TERMS);
@@ -205,7 +236,7 @@ export function analyzeReviews(rows: ReviewRow[]): ReviewIntelligence {
   return {
     totalReviews,
     dateRange: {
-      from: new Date(Math.min(...recentRows.map((entry) => entry.date))).toISOString().slice(0, 10),
+      from: new Date(Math.min(...recentDates)).toISOString().slice(0, 10),
       to: new Date(latestDate).toISOString().slice(0, 10),
     },
     themes,

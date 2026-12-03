@@ -1,13 +1,11 @@
 .appShell {
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 86% 2%, rgba(35, 205, 132, 0.075), transparent 28rem),
-    #f6f8f6;
+  background: #f6f8f6;
 }
 
 .topBar {
   border-bottom: 1px solid #e8eee9;
-  background: linear-gradient(100deg, #fff 0%, #fbfefc 34%, #f4faf5 70%, #fff 100%);
+  background: #fff;
 }
 
 .topBarInner {
@@ -61,7 +59,7 @@
 
 .navWrap {
   border-bottom: 1px solid #e8eee9;
-  background: linear-gradient(100deg, #fff 0%, #f9fcf9 24%, #f0f8f1 57%, #fbfefb 82%, #fff 100%);
+  background: #fff;
 }
 
 .nav {

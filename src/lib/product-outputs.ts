@@ -1,4 +1,6 @@
 import type { ReviewIntelligence, ReviewQuote } from "./review-intelligence";
+import type { ReviewRow } from "./review-intelligence";
+import { buildReviewExplorerRows } from "./review-exploration";
 
 export type ProductDrafts = {
   weeklyPulse: {
@@ -25,6 +27,19 @@ export const OFFICIAL_SOURCES = [
     url: "https://groww.in/calculators/brokerage-calculator",
   },
 ] as const;
+
+const ACTION_IDEAS_BY_THEME: Record<string, string> = {
+  "Investment products & portfolio":
+    "Check portfolio and NAV refresh cases against source values; document when figures update and add monitoring for mismatches.",
+  "Trading & order execution":
+    "Review order-execution reports alongside affected instruments, order types, and timestamps; make failure reasons and incident updates easier to find.",
+  "Customer support & account operations":
+    "Audit support hand-offs for trading and money-movement issues; track first response and resolution time by issue type.",
+  "Fee & charge clarity":
+    "Review the sell and order-confirmation flow to verify itemized charges are visible before customers confirm.",
+  "App reliability & performance":
+    "Group reproducible failures by app version, device, and time; prioritize issues affecting the current review window.",
+};
 
 export function isProductDrafts(value: unknown): value is ProductDrafts {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -94,9 +109,50 @@ export function countPulseWords(pulse: ProductDrafts["weeklyPulse"]): number {
   return content.trim().split(/\s+/).filter(Boolean).length;
 }
 
+function buildSupportingQuotes(
+  report: ReviewIntelligence,
+  preferredQuotes: ReviewQuote[],
+  rawReviews?: ReviewRow[],
+): ReviewQuote[] {
+  const reviewRows = rawReviews ? buildReviewExplorerRows(rawReviews, report.dateRange) : [];
+  return report.topThemes.filter((theme) => theme.count > 0).slice(0, 3).flatMap((theme) => {
+    const preferred = preferredQuotes.find((quote) => quote.theme === theme.name);
+    if (preferred) return [compactQuote(preferred)];
+
+    const review = reviewRows.find((row) => row.theme === theme.name && (row.title || row.text));
+    if (!review) return [];
+    return [compactQuote({
+      theme: review.theme,
+      rating: review.rating,
+      date: review.date,
+      platform: review.platform,
+      text: [review.title, review.text].filter(Boolean).join(" "),
+    })];
+  });
+}
+
+export function completePulseQuotes(
+  drafts: ProductDrafts,
+  report: ReviewIntelligence,
+  rawReviews?: ReviewRow[],
+): ProductDrafts {
+  return {
+    ...drafts,
+    weeklyPulse: {
+      ...drafts.weeklyPulse,
+      supportingQuotes: buildSupportingQuotes(
+        report,
+        drafts.weeklyPulse.supportingQuotes,
+        rawReviews,
+      ),
+    },
+  };
+}
+
 export function buildTemplateDraft(
   report: ReviewIntelligence,
   checkedAt = new Date().toISOString().slice(0, 10),
+  rawReviews?: ReviewRow[],
 ): ProductDrafts {
   const themeLabels = report.topThemes.map(
     (theme) => `${theme.name} (${theme.count} reviews)`,
@@ -107,13 +163,13 @@ export function buildTemplateDraft(
     weeklyPulse: {
       summary: `Across the 12-week review window (${report.dateRange.from} to ${report.dateRange.to}), ${report.totalReviews.toLocaleString("en-IN")} Groww reviews were analyzed. The largest tracked themes were ${first?.name ?? "product feedback"} (${first?.count ?? 0}), ${second?.name ?? "product feedback"} (${second?.count ?? 0}), and ${third?.name ?? "product feedback"} (${third?.count ?? 0}). Theme counts are keyword matches, not sentiment rates.`,
       topThemes: themeLabels,
-      supportingQuotes: report.quotes.slice(0, 3).map(compactQuote),
+      supportingQuotes: buildSupportingQuotes(report, report.quotes, rawReviews),
       keyObservation: `${report.unclassifiedCount.toLocaleString("en-IN")} reviews did not match the five specific theme vocabularies. Separately, ${report.feeIssue.clarityCandidateCount} reviews combine charge mentions with clarity cues; ${report.feeIssue.sellSideCandidateCount} also mention a sell or order context. This is a focused signal, not a confirmed single-cause trend.`,
-      actionIdeas: [
-        "Check portfolio and NAV refresh cases against source values; document when figures update and add monitoring for mismatches.",
-        "Review order-execution reports alongside affected instruments, order types, and timestamps; make failure reasons and incident updates easier to find.",
-        "Audit support hand-offs for trading and money-movement issues; track first response and resolution time by issue type.",
-      ],
+      actionIdeas: report.topThemes.map(
+        ({ name }) =>
+          ACTION_IDEAS_BY_THEME[name] ??
+          `Review recent ${name.toLowerCase()} cases with Product and Support and prioritize one testable improvement.`,
+      ),
     },
     feeExplainer: {
       bullets: [

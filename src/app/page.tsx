@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
+import Link from "next/link";
 import Papa from "papaparse";
 import styles from "./page.module.css";
 import { WorkspaceShell } from "./workspace-shell";
@@ -9,6 +10,7 @@ import { useWorkspace } from "./workspace-provider";
 import { demoReport } from "@/lib/demo-report";
 import { displayDate } from "@/lib/format-date";
 import { analyzeReviews } from "@/lib/review-intelligence";
+import { buildReviewExplorerRows, summarizeReviewRatings } from "@/lib/review-exploration";
 import { buildTemplateDraft } from "@/lib/product-outputs";
 import { clearReviewUpload, saveReviewUpload } from "@/lib/review-upload-storage";
 
@@ -17,6 +19,7 @@ const requiredColumns = ["review_date", "review_text"];
 export default function Home() {
   const {
     report,
+    rawReviews,
     setReport,
     setRawReviews,
     setSourceCsvFile,
@@ -30,10 +33,23 @@ export default function Home() {
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  const largestThemeCount = useMemo(
-    () => Math.max(...report.themes.map((theme) => theme.count), 1),
-    [report.themes],
+  const ratingSummary = useMemo(
+    () =>
+      rawReviews === null
+        ? null
+        : summarizeReviewRatings(buildReviewExplorerRows(rawReviews, report.dateRange)),
+    [rawReviews, report.dateRange],
   );
+  const identifiedThemeCount = report.themes.filter((theme) => theme.count > 0).length;
+  const topThemes = report.topThemes.filter((theme) => theme.count > 0).slice(0, 3);
+  const largestThemeCount = Math.max(...topThemes.map((theme) => theme.count), 1);
+  const analysisStatus = isAnalyzing
+    ? "Analysis in progress"
+    : error
+      ? "Upload needs attention · current report retained"
+      : rawReviews
+        ? "CSV analysis ready"
+        : "Precomputed demo snapshot";
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -69,7 +85,7 @@ export default function Home() {
           setRawReviews(result.data);
           setSourceCsvFile(file);
           setSourceName(file.name);
-          setDrafts(buildTemplateDraft(nextReport));
+          setDrafts(buildTemplateDraft(nextReport, undefined, result.data));
           setDraftGenerator("template");
           setIsAnalyzing(false);
           void saveReviewUpload(file, result.data)
@@ -125,7 +141,7 @@ export default function Home() {
         </div>
         <label className={styles.uploadButton}>
           <input type="file" accept=".csv,text/csv" onChange={onFileChange} />
-          {isAnalyzing ? "Analyzing reviews…" : "Upload review CSV"}
+          {isAnalyzing ? "Analyzing reviews…" : "Upload CSV & analyze"}
           <span aria-hidden="true">↑</span>
         </label>
       </section>
@@ -145,15 +161,36 @@ export default function Home() {
         <div className={styles.sourceIcon}>CSV</div>
         <div>
           <strong>{sourceName}</strong>
-          <span>
-            Latest 12 weeks · {displayDate(report.dateRange.from)} –{" "}
-            {displayDate(report.dateRange.to)}
-          </span>
+          <span>{report.totalReviews.toLocaleString("en-IN")} reviews in the current report</span>
         </div>
         <button className={styles.textButton} onClick={resetDemo} type="button">
           Reset to demo
         </button>
       </div>
+
+      <section className={styles.datasetMetaGrid} aria-label="Dataset status">
+        <div className={styles.datasetMetaItem}>
+          <span>DATA PERIOD</span>
+          <strong>{displayDate(report.dateRange.from)} – {displayDate(report.dateRange.to)}</strong>
+          <small>Latest 12-week review window</small>
+        </div>
+        <div className={styles.datasetMetaItem}>
+          <span>DATA UPDATED THROUGH</span>
+          <strong>{displayDate(report.dateRange.to)}</strong>
+          <small>Most recent review in this analysis</small>
+        </div>
+        <div className={styles.datasetMetaItem}>
+          <span>REVIEW ANALYSIS</span>
+          <strong className={isAnalyzing ? styles.statusTextActive : ""} role="status">
+            {analysisStatus}
+          </strong>
+          <small>
+            {rawReviews === null
+              ? "Aggregate snapshot; full review rows are not bundled"
+              : `${rawReviews.length.toLocaleString("en-IN")} original CSV rows loaded in this browser`}
+          </small>
+        </div>
+      </section>
 
       <div className={styles.privacyNote}>
         CSV analysis and its original file stay in this browser. Review excerpts
@@ -162,24 +199,36 @@ export default function Home() {
 
       <section className={styles.statsGrid} aria-label="Review overview">
         <article className={styles.statCard}>
-          <span className={styles.statLabel}>REVIEWS ANALYZED</span>
+          <span className={styles.statLabel}>TOTAL REVIEWS</span>
           <strong>{report.totalReviews.toLocaleString("en-IN")}</strong>
-          <span className={styles.statFoot}>in the latest 12 weeks</span>
+          <span className={styles.statFoot}>in the analyzed period</span>
         </article>
         <article className={styles.statCard}>
-          <span className={styles.statLabel}>THEMES TRACKED</span>
-          <strong>{report.themes.length}</strong>
-          <span className={styles.statFoot}>transparent keyword clusters</span>
+          <span className={styles.statLabel}>POSITIVE REVIEWS</span>
+          <strong>{ratingSummary === null || ratingSummary.rated === 0 ? "—" : ratingSummary.positive.toLocaleString("en-IN")}</strong>
+          <span className={styles.statFoot}>
+            {ratingSummary === null
+              ? "Rating totals unavailable in demo snapshot"
+              : ratingSummary.rated === 0
+                ? "No valid ratings in this period"
+                : `4–5 stars · ${ratingSummary.rated.toLocaleString("en-IN")} rated reviews`}
+          </span>
         </article>
         <article className={styles.statCard}>
-          <span className={styles.statLabel}>FEE MENTIONS</span>
-          <strong>{report.feeIssue.feeMentionCount}</strong>
-          <span className={styles.statFoot}>reviews mention a fee or charge</span>
+          <span className={styles.statLabel}>NEGATIVE REVIEWS</span>
+          <strong>{ratingSummary === null || ratingSummary.rated === 0 ? "—" : ratingSummary.negative.toLocaleString("en-IN")}</strong>
+          <span className={styles.statFoot}>
+            {ratingSummary === null
+              ? "Rating totals unavailable in demo snapshot"
+              : ratingSummary.rated === 0
+                ? "No valid ratings in this period"
+                : "1–2 stars · 3-star reviews are neutral"}
+          </span>
         </article>
         <article className={`${styles.statCard} ${styles.statCardAccent}`}>
-          <span className={styles.statLabel}>SELL-SIDE CLARITY SIGNAL</span>
-          <strong>{report.feeIssue.sellSideCandidateCount}</strong>
-          <span className={styles.statFoot}>candidates to review</span>
+          <span className={styles.statLabel}>IDENTIFIED THEMES</span>
+          <strong>{identifiedThemeCount}</strong>
+          <span className={styles.statFoot}>themes with one or more matching reviews</span>
         </article>
       </section>
 
@@ -187,38 +236,36 @@ export default function Home() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <span className={styles.sectionKicker}>THEME LANDSCAPE</span>
+              <span className={styles.sectionKicker}>TOP REVIEW THEMES</span>
               <h2>What customers are talking about</h2>
             </div>
-            <span className={styles.smallPill}>TOP 5</span>
+            <Link className={styles.textButton} href="/reviews">Inspect reviews</Link>
           </div>
-          <div className={styles.themeList}>
-            {report.themes.map((theme, index) => (
-              <div className={styles.themeRow} key={theme.name}>
-                <span className={styles.themeRank}>{String(index + 1).padStart(2, "0")}</span>
-                <div className={styles.themeMain}>
-                  <div className={styles.themeInfo}>
-                    <strong>{theme.name}</strong>
-                    <span>{theme.count.toLocaleString("en-IN")} reviews</span>
-                  </div>
+          <div className={styles.themePreviewGrid}>
+            {topThemes.map((theme, index) => (
+              <article className={styles.themePreviewCard} key={theme.name}>
+                <div className={styles.themePreviewTop}>
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <span>{theme.sharePct}% of reviews</span>
+                </div>
+                <h3>{theme.name}</h3>
+                <div className={styles.themePreviewCount}>
+                  <strong>{theme.count.toLocaleString("en-IN")}</strong>
+                  <span>matching reviews</span>
+                </div>
+                <div className={styles.themePreviewBar}>
                   <div
-                    className={styles.barTrack}
+                    className={styles.barFill}
                     role="img"
                     aria-label={`${theme.count} reviews in ${theme.name}`}
-                  >
-                    <span
-                      className={styles.barFill}
-                      style={{ width: `${Math.max((theme.count / largestThemeCount) * 100, 2)}%` }}
-                    />
-                  </div>
+                    style={{ width: `${Math.max((theme.count / largestThemeCount) * 100, 2)}%` }}
+                  />
                 </div>
-                <span className={styles.themeShare}>{theme.sharePct}%</span>
-              </div>
+              </article>
             ))}
           </div>
           <div className={styles.panelFoot}>
-            {report.unclassifiedCount.toLocaleString("en-IN")} reviews did not match
-            these specific themes, so they are not forced into a cluster.
+            Showing the three highest-volume themes. {report.unclassifiedCount.toLocaleString("en-IN")} reviews did not match the fixed theme vocabulary and remain unclassified.
           </div>
         </section>
 
@@ -236,7 +283,14 @@ export default function Home() {
             clarity concern; {report.feeIssue.sellSideCandidateCount} also mention
             selling or an order.
           </p>
+          {report.feeIssue.evidence && (
+            <blockquote className={styles.feeQuote}>
+              “{report.feeIssue.evidence.text}”
+              <cite>{report.feeIssue.evidence.platform} · {displayDate(report.feeIssue.evidence.date)}</cite>
+            </blockquote>
+          )}
           <p className={styles.caveat}>{report.feeIssue.caveat}</p>
+          <Link className={styles.feePanelLink} href="/outputs">View fee explanation</Link>
         </section>
       </div>
 
