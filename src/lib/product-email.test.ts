@@ -6,9 +6,12 @@ import { buildMailtoUrl, buildProductEmailDraft } from "./product-email";
 
 test("builds an email from the product pulse, fee issue, and official sources", () => {
   const drafts = buildTemplateDraft(demoReport, "2026-12-02");
-  const email = buildProductEmailDraft(drafts, demoReport.feeIssue.title);
+  const email = buildProductEmailDraft(drafts, demoReport.feeIssue.title, "2026-12-02");
 
-  assert.equal(email.subject, "Weekly Product Pulse + Customer Clarification");
+  assert.equal(
+    email.subject,
+    "Weekly Product Pulse + Customer Clarification — 2026-12-02",
+  );
   assert.ok(email.body.includes("WEEKLY PRODUCT PULSE"));
   assert.ok(email.body.includes(demoReport.feeIssue.title));
   assert.ok(email.body.includes(drafts.weeklyPulse.supportingQuotes[0].text));

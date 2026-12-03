@@ -1720,6 +1720,204 @@
   padding-top: 4px;
 }
 
+.workflowPanel {
+  display: grid;
+  gap: 13px;
+  margin-top: 18px;
+}
+
+.workflowPanel .panelHeader {
+  margin-bottom: 0;
+}
+
+.workflowDescription,
+.workflowPrivacy,
+.workflowSessionRow,
+.workflowNotice,
+.workflowError {
+  margin: 0;
+  color: #64746a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.workflowLogin {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  max-width: 640px;
+}
+
+.workflowLogin .emailField {
+  flex: 1;
+}
+
+.workflowSessionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workflowNotice {
+  color: #11754f;
+}
+
+.workflowError {
+  color: #a53d33;
+}
+
+.workflowPrivacy {
+  color: #87948b;
+  font-size: 12px;
+}
+
+.approvalDialog {
+  width: min(940px, 100%);
+}
+
+.approvalSafetyNote {
+  margin: -4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #e4ecdf;
+  border-radius: 9px;
+  color: #526457;
+  background: #f7fbf6;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.approvalCard {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 1px solid #dfe9e2;
+  border-radius: 11px;
+  background: #fcfefc;
+}
+
+.approvalDestination {
+  display: grid;
+  gap: 5px;
+}
+
+.approvalDestination > span {
+  color: #18805a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.approvalDestination strong {
+  color: #26372d;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.approvalDestination small {
+  color: #748278;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.approvalPreview {
+  padding: 17px;
+  border: 1px solid #e5ece7;
+  border-radius: 9px;
+  color: #46564b;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.approvalPreview h3 {
+  margin: 0 0 12px;
+  color: #24352b;
+  font-size: 18px;
+}
+
+.approvalPreview h4 {
+  margin: 17px 0 6px;
+  color: #19805b;
+  font-size: 12px;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+}
+
+.approvalPreview p {
+  margin: 0 0 8px;
+}
+
+.approvalPreview ul,
+.approvalPreview ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.approvalPreview li {
+  margin-bottom: 4px;
+}
+
+.approvalPreview blockquote {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-left: 3px solid #9ed7b5;
+  color: #526258;
+  background: #f8fbf8;
+}
+
+.approvalPreview cite {
+  display: block;
+  margin-top: 4px;
+  color: #7d8a81;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.approvalPreview a,
+.actionStatus a {
+  color: #10794f;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.approvalRunId {
+  color: #87948b;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.actionPending,
+.actionStatus {
+  margin: 0;
+  color: #758279;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.actionStatus {
+  display: grid;
+  gap: 4px;
+}
+
+.actionStatus p {
+  margin: 0;
+}
+
+.actionStatusSuccess {
+  color: #11754f;
+}
+
+.actionStatusFailed {
+  color: #a53d33;
+}
+
+.actionStatusRunning {
+  color: #8a6413;
+}
+
 @media (max-width: 820px) {
   .commentsIntro {
     align-items: flex-start;
@@ -1761,6 +1959,16 @@
   }
 
   .emailPanel .primaryButton {
+    width: 100%;
+  }
+
+  .workflowLogin,
+  .workflowSessionRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .workflowLogin .primaryButton {
     width: 100%;
   }
 

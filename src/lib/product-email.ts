@@ -8,6 +8,7 @@ export type ProductEmailDraft = {
 export function buildProductEmailDraft(
   drafts: ProductDrafts,
   identifiedFeeIssue: string,
+  date = new Date().toISOString().slice(0, 10),
 ): ProductEmailDraft {
   const { weeklyPulse, feeExplainer } = drafts;
   const body = [
@@ -46,7 +47,7 @@ export function buildProductEmailDraft(
   ];
 
   return {
-    subject: "Weekly Product Pulse + Customer Clarification",
+    subject: `Weekly Product Pulse + Customer Clarification — ${date}`,
     body: body.join("\n"),
   };
 }

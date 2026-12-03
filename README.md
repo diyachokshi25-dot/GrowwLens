@@ -46,46 +46,94 @@ npm run lint
 npm run build
 ```
 
-## Step 1: review intelligence
+## Review intelligence and fee evidence
 
 The demo report shows precomputed analysis for 5,500 reviews dated 2026-09-03
 through 2026-11-24. The repository includes four selected excerpts in
-`public/reviews_sample.csv`, not the complete source dataset. The prototype shows
-five keyword-based clusters, the top three clusters, verbatim review excerpts,
-and fee-clarity candidates. Uploaded reviews are analyzed locally in the
-browser; this step does not send review text to an AI provider or connect to
-internal tools.
-
-The initial fee signal is about **sell-side charge visibility**. Of 154 reviews
-matching the fee/charge theme, 12 also match charge-clarity wording and 4 of
-those mention selling or an order. This is a review-triage signal, not proof
-that every mention concerns the same charge. The report displays the matching
-review excerpt so a product or support owner can verify the interpretation.
-
-The current top three clusters are investment products/portfolio (232 reviews),
-trading/order execution (178), and customer support/account operations (160).
-Another 4,632 reviews did not match the five specific theme vocabularies and
-are kept out of the cluster counts rather than forced into a theme.
+`public/reviews_sample.csv`, not the complete source dataset. The initial fee
+signal is **sell-side charge visibility**. Its keyword-based counts are review
+triage signals, not proof that every mention concerns the same charge.
 
 The fee explainer cites [Groww pricing](https://groww.in/pricing) and the
 [Groww brokerage calculator](https://groww.in/calculators/brokerage-calculator).
-It distinguishes DP charges from brokerage, notes that other costs may apply,
-and directs customers to the contract note for exact charges.
-
 Theme assignment is a deterministic first-match keyword pass, not semantic AI
-clustering. Unmatched reviews are excluded from the five theme counts and shown
-separately. Fee candidates require both a fee term and a clarity cue; the
-sell/order subset is narrower still.
+clustering. Unmatched reviews are not forced into a theme.
 
-## Current scope
+## Approval-gated Notion and Gmail workflow
 
-Steps 1–3 are implemented: review intelligence, an opt-in Groq pulse endpoint,
-a local preview, a source-grounded fee explanation, and a formatted email
-preview assembled from the current pulse and fee issue. In the email dialog,
-enter a recipient, preview or edit the subject and message, then open it in
-your configured email app. This uses `mailto`: GrowwLens does not send the
-message directly, and the email app receives a plain-text body; review and send
-it there. The AI endpoint has a best-effort in-memory limit of five requests
-per minute per IP; protect the deployment with access controls before setting
-a production API key. Document integration, GitHub publishing, and Vercel
-deployment remain future work.
+The app preserves the review analysis, Product Pulse, Fee Explainer, and email
+preview. Before either external action, it shows the exact Notion content and
+Gmail draft for review. **Approve & Execute** is required; **Reject** makes no
+external changes. Results are tracked separately, and the app retries only a
+failed action. Gmail is saved as a draft; the integration never calls a send
+operation.
+
+### Sign-in and security
+
+The access code is entered once in a same-origin HTTPS sign-in request. The
+server verifies it using a constant-time comparison, then issues an eight-hour
+Secure, HttpOnly, SameSite cookie. The browser does not store the code or see
+the MCP/API credentials; later requests authenticate with that cookie. Only a
+hash of the session token is stored in PostgreSQL.
+
+Persistent database rate limits allow five sign-in attempts per IP per 15
+minutes, eight action requests per session per minute, and 30 status checks per
+session per minute. Invalid cross-origin writes are rejected. The MCP service
+has a separate bearer token; Notion/Gmail credentials stay in its environment.
+
+### Setup, one step at a time
+
+1. **Create a private PostgreSQL database** (for example, on Neon or Supabase).
+   Use its TLS connection URL as `WORKFLOW_DATABASE_URL` on Vercel and
+   `MCP_DATABASE_URL` on the MCP host. The app and service create their tables.
+2. **Set up Notion.** Create an internal integration, put its secret in
+   `NOTION_API_KEY`, create a page titled exactly
+   `GrowwLens — Weekly Product Pulse Log`, share the page with the integration,
+   and put the page ID in `NOTION_PAGE_ID`. It needs permission to read and
+   insert blocks.
+3. **Set up Google OAuth.** Enable the Gmail API in a Google Cloud project and
+   authorize the Gmail account that should hold the drafts with both
+   `gmail.compose` and `gmail.readonly` permissions. Read-only access is used
+   only to locate an existing draft during retry recovery. Add the OAuth client
+   ID, client secret, and refresh token to the MCP host as
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`.
+4. **Deploy the MCP service separately.** `mcp-server/` is a genuine
+   Streamable HTTP MCP server and requires Node.js 22+. Deploy it to a host
+   that supports a persistent Node HTTP service (for example, Railway or
+   Render). Configure the database, Notion, and Google variables above and a
+   random `MCP_SERVER_TOKEN` of at least 32 characters. Use the resulting
+   `https://YOUR-MCP-HOST/mcp` URL; `/health` checks service/database health.
+5. **Configure Vercel** with server-only variables:
+   - `GROWWLENS_WORKFLOW_ACCESS_CODE`: private code users enter to unlock actions.
+   - `WORKFLOW_SESSION_SECRET`: random value of at least 32 characters for
+     protecting rate-limit identifiers.
+   - `WORKFLOW_DATABASE_URL`: PostgreSQL URL from step 1.
+   - `MCP_SERVER_URL`: MCP endpoint including `/mcp`.
+   - `MCP_SERVER_TOKEN`: same secret configured on the MCP host.
+   Keep `GROQ_API_KEY` and `GROQ_MODEL` for AI Product Pulse generation.
+   Redeploy when environment variables change.
+6. **Test the workflow.** Generate the pulse and fee explanation, open the email
+   preview, enter a recipient, and review the approval screen. Approve, then
+   check the Notion page and Gmail Drafts folder. Confirm the email is not sent.
+   Retry a failed action alone and check the successful action is not repeated.
+   Rejecting the approval must leave both destinations unchanged.
+
+Do not paste tokens, access codes, database URLs, or OAuth credentials into
+chat, source files, or browser storage. Put secrets in ignored `.env.local` for
+local development or in the deployment host's secret environment settings.
+Example values in `.env.example` and `mcp-server/.env.example` are blank.
+
+Run the app checks with:
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+Run the MCP service checks with:
+
+```bash
+npm test --prefix mcp-server
+npm run build --prefix mcp-server
+```
