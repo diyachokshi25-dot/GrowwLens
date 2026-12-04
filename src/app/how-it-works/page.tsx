@@ -135,10 +135,6 @@ export default function HowItWorksPage() {
             </div>
             <div className={styles.visualMedia}>
               <picture className={styles.visualPicture}>
-                <source
-                  media="(prefers-reduced-motion: reduce)"
-                  srcSet="/how-it-works-workflow-poster.jpg"
-                />
                 <Image
                   alt="GrowwLens conveyor moving customer reviews through preparation, theme grouping, insight extraction, communication drafting, human approval, and a reviewer-sent email."
                   className={styles.visualImage}
@@ -151,20 +147,15 @@ export default function HowItWorksPage() {
                   loading="eager"
                 />
               </picture>
-              
-            <div className={styles.flowCue} aria-hidden="true">
-              <span>REVIEW INPUT</span>
-              <span className={styles.flowTrack}>
-                <span className={styles.flowSignal} />
-              </span>
-              <span>EMAIL SENT BY REVIEWER</span>
+              <div className={styles.flowCue} aria-hidden="true">
+                <span>REVIEW INPUT</span>
+                <span className={styles.flowTrack}>
+                  <span className={styles.flowSignal} />
+                </span>
+                <span>EMAIL SENT BY REVIEWER</span>
+              </div>
             </div>
           </div>
-          </div>
-          <figcaption className={styles.visualCaption}>
-            Watch each station light in sequence. A human verifies and approves
-            the draft, then explicitly sends the email.
-          </figcaption>
         </figure>
 
         <section className={styles.workflow} aria-labelledby="workflow-title">
