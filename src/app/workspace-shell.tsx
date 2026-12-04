@@ -10,10 +10,18 @@ const pages = [
   { href: "/", label: "Overview" },
   { href: "/reviews", label: "Reviews" },
   { href: "/outputs", label: "Pulse & fees" },
+  { href: "/how-it-works", label: "How it Works" },
 ];
 
-export function WorkspaceShell({ children }: { children: ReactNode }) {
+export function WorkspaceShell({
+  children,
+  activePath,
+}: {
+  children: ReactNode;
+  activePath?: string;
+}) {
   const pathname = usePathname();
+  const currentPath = activePath ?? pathname;
 
   return (
     <div className={styles.appShell}>
@@ -37,7 +45,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <div className={styles.navWrap}>
         <nav className={styles.nav} aria-label="Main navigation">
           {pages.map(({ href, label }) => {
-            const isActive = pathname === href;
+            const isActive = currentPath === href;
             return (
               <Link
                 className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
