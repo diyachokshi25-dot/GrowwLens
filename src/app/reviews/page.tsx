@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Papa from "papaparse";
 import styles from "../page.module.css";
@@ -8,8 +8,12 @@ import { WorkspaceShell } from "../workspace-shell";
 import { useWorkspace } from "../workspace-provider";
 import { displayDate } from "@/lib/format-date";
 import { buildReviewExportRows } from "@/lib/review-export";
-import type { ReviewQuote } from "@/lib/review-intelligence";
+import type { ReviewRow } from "@/lib/review-intelligence";
 import { buildReviewExplorerRows } from "@/lib/review-exploration";
+import {
+  MAX_DISPLAYED_REVIEW_ROWS,
+  selectRelevantReviewRows,
+} from "@/lib/review-exploration";
 import type { ReviewExplorerRow } from "@/lib/review-exploration";
 
 export default function ReviewsPage() {
@@ -40,37 +44,69 @@ function ReviewsPageContent() {
   const [themeFilter, setThemeFilter] = useState(searchParams.get("theme") ?? "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const comments = useMemo(
-    () =>
-      [report.feeIssue.evidence, ...report.quotes]
-        .filter((quote): quote is ReviewQuote => quote !== null)
-        .filter(
-          (quote, index, quotes) =>
-            quotes.findIndex(
-              (candidate) =>
-                candidate.date === quote.date &&
-                candidate.text === quote.text,
-            ) === index,
-        ),
-    [report.feeIssue.evidence, report.quotes],
-  );
+  const [demoRows, setDemoRows] = useState<ReviewExplorerRow[] | null>(null);
+  const [demoLoadError, setDemoLoadError] = useState("");
+
+  useEffect(() => {
+    if (rawReviews !== null) return;
+
+    let isActive = true;
+    fetch("/reviews_sample.csv")
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Could not load demo reviews (HTTP ${response.status}).`);
+        }
+        return response.text();
+      })
+      .then((csv) => {
+        const result = Papa.parse<ReviewRow>(csv, {
+          header: true,
+          skipEmptyLines: "greedy",
+        });
+        if (result.errors.length > 0) {
+          throw new Error("The bundled demo review CSV could not be parsed.");
+        }
+
+        const headers = (result.meta.fields ?? []).map((field) => field.trim().toLowerCase());
+        const missing = ["review_date", "review_text"].filter((field) => !headers.includes(field));
+        if (missing.length > 0) {
+          throw new Error(`The bundled demo review CSV is missing required columns: ${missing.join(", ")}.`);
+        }
+
+        const rows = selectRelevantReviewRows(
+          buildReviewExplorerRows(result.data, report.dateRange),
+        );
+        if (rows.length === 0) {
+          throw new Error("The bundled demo review CSV contains no theme-matched reviews.");
+        }
+        if (isActive) {
+          setDemoRows(rows);
+          setDemoLoadError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (isActive) {
+          setDemoLoadError(
+            error instanceof Error ? error.message : "Could not load the bundled demo reviews.",
+          );
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [rawReviews, report.dateRange]);
+
   const reviews = useMemo<ReviewExplorerRow[]>(
     () => {
-      const entries =
-        rawReviews === null
-        ? comments.map((comment, index) => ({
-            id: `snapshot-${comment.date}-${index}`,
-            date: comment.date,
-            title: "",
-            text: comment.text,
-            platform: comment.platform,
-            rating: comment.rating,
-            theme: comment.theme,
-          }))
-        : buildReviewExplorerRows(rawReviews, report.dateRange);
+      const entries = rawReviews === null
+        ? demoRows ?? []
+        : selectRelevantReviewRows(
+            buildReviewExplorerRows(rawReviews, report.dateRange),
+          );
       return entries.sort((a, b) => b.date.localeCompare(a.date));
     },
-    [comments, rawReviews, report.dateRange],
+    [demoRows, rawReviews, report.dateRange],
   );
   const themeOptions = useMemo(
     () => Array.from(new Set(reviews.map((review) => review.theme))).sort(),
@@ -175,13 +211,15 @@ function ReviewsPageContent() {
         <div>
           <strong>{sourceName}</strong>
           <span>
-            {reviews.length.toLocaleString("en-IN")} {rawReviews === null ? "available excerpts" : "original reviews"} · {displayDate(report.dateRange.from)} –{" "}
+            {rawReviews === null && demoRows === null
+              ? "Loading relevant reviews…"
+              : `${reviews.length.toLocaleString("en-IN")} relevant reviews shown from ${report.totalReviews.toLocaleString("en-IN")} analysed`} · {displayDate(report.dateRange.from)} –{" "}
             {displayDate(report.dateRange.to)}
           </span>
         </div>
         {!hasFullSource && (
           <p className={styles.downloadHint} role="note">
-            The demo report contains selected excerpts rather than its full 5,500-review source. Upload a CSV on Overview to search and filter every original row.
+            The demo displays up to {MAX_DISPLAYED_REVIEW_ROWS} theme-matched reviews from the 5,500-review analysis. Upload a CSV on Overview to explore its full source.
             {uploadPersistenceNotice ? ` ${uploadPersistenceNotice}` : ""}
           </p>
         )}
@@ -193,7 +231,7 @@ function ReviewsPageContent() {
           <h2>Find the reviews behind each theme.</h2>
         </div>
         <p>
-          Uploaded reviews are shown with their original text and the same first-match theme used by the analysis.
+          Up to {MAX_DISPLAYED_REVIEW_ROWS} theme-matched reviews are selected proportionally across themes, with newer reviews prioritized. Search and filters apply to this selection.
         </p>
       </div>
 
@@ -268,6 +306,12 @@ function ReviewsPageContent() {
       </div>
 
       <section className={styles.reviewList} aria-label="Customer reviews">
+        {rawReviews === null && demoRows === null && !demoLoadError && (
+          <div className={styles.emptyState} role="status">Loading relevant reviews…</div>
+        )}
+        {demoLoadError && (
+          <div className={styles.emptyState} role="alert">{demoLoadError}</div>
+        )}
         {filteredReviews.map((review) => (
           <article className={styles.reviewCard} key={review.id}>
             <div className={styles.reviewEntryHeader}>
@@ -282,9 +326,11 @@ function ReviewsPageContent() {
             <div className={styles.reviewEntryFooter}>{review.platform}</div>
           </article>
         ))}
-        {filteredReviews.length === 0 && (
+        {filteredReviews.length === 0 && !demoLoadError && !(rawReviews === null && demoRows === null) && (
           <div className={styles.emptyState}>
-            No reviews match these search terms and filters.
+            {reviews.length === 0
+              ? "No theme-matched reviews were found in this report."
+              : "No reviews match these search terms and filters."}
           </div>
         )}
       </section>

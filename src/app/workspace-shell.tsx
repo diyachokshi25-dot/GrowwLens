@@ -22,10 +22,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <Link className={styles.brand} href="/" aria-label="GrowwLens home">
             <Image
               className={styles.brandLogo}
-              src="/growwlens-logo.jpg"
+              src="/growwlens-logo.png"
               alt="GrowwLens"
-              width={1600}
-              height={525}
+              width={2172}
+              height={724}
             />
           </Link>
           <div className={styles.topBarRight}>

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildReviewExplorerRows, summarizeReviewRatings } from "./review-exploration";
+import Papa from "papaparse";
+import {
+  buildReviewExplorerRows,
+  selectRelevantReviewRows,
+  summarizeReviewRatings,
+} from "./review-exploration";
 import { analyzeReviews } from "./review-intelligence";
+import type { ReviewRow } from "./review-intelligence";
 
 test("builds review rows with the existing first-match theme and analyzed date window", () => {
   const rows = buildReviewExplorerRows(
@@ -48,6 +55,54 @@ test("summarizes only valid one-to-five star ratings", () => {
     negative: 1,
     rated: 3,
   });
+});
+
+test("selects a theme-balanced, recent subset and omits unclassified rows", () => {
+  const rows = [
+    { id: "a1", date: "2026-11-24", title: "", text: "A", platform: "Play", rating: 1, theme: "Trading" },
+    { id: "a2", date: "2026-11-23", title: "", text: "A", platform: "Play", rating: 2, theme: "Trading" },
+    { id: "a3", date: "2026-11-22", title: "", text: "A", platform: "Play", rating: 3, theme: "Trading" },
+    { id: "a4", date: "2026-11-21", title: "", text: "A", platform: "Play", rating: 4, theme: "Trading" },
+    { id: "b1", date: "2026-11-24", title: "", text: "B", platform: "Play", rating: 1, theme: "Fees" },
+    { id: "b2", date: "2026-11-23", title: "", text: "B", platform: "Play", rating: 2, theme: "Fees" },
+    { id: "c1", date: "2026-11-24", title: "", text: "C", platform: "Play", rating: 3, theme: "Unclassified" },
+  ];
+
+  const selected = selectRelevantReviewRows(rows, 3);
+
+  assert.deepEqual(selected.map((row) => row.id), ["a1", "b1", "a2"]);
+  assert.deepEqual(
+    selected.reduce<Record<string, number>>((counts, row) => {
+      counts[row.theme] = (counts[row.theme] ?? 0) + 1;
+      return counts;
+    }, {}),
+    { Trading: 2, Fees: 1 },
+  );
+});
+
+test("returns all relevant rows when fewer than the display limit qualify", () => {
+  const rows = [
+    { id: "a", date: "2026-11-24", title: "", text: "A", platform: "Play", rating: null, theme: "Trading" },
+    { id: "b", date: "2026-11-23", title: "", text: "B", platform: "Play", rating: null, theme: "Unclassified" },
+  ];
+
+  assert.deepEqual(selectRelevantReviewRows(rows, 500).map((row) => row.id), ["a"]);
+});
+
+test("bundles 500 unique, theme-matched demo reviews", () => {
+  const parsed = Papa.parse<ReviewRow>(
+    readFileSync("public/reviews_sample.csv", "utf8"),
+    { header: true, skipEmptyLines: "greedy" },
+  );
+  const rows = selectRelevantReviewRows(
+    buildReviewExplorerRows(parsed.data, { from: "2026-09-03", to: "2026-11-24" }),
+  );
+
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(rows.length, 500);
+  assert.equal(new Set(rows.map((row) => row.id)).size, 500);
+  assert.ok(rows.every((row) => row.theme !== "Unclassified"));
+  assert.equal(new Set(rows.map((row) => row.theme)).size, 5);
 });
 
 test("uses the same exact 84-day cutoff as review analysis", () => {

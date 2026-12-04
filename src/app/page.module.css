@@ -1675,8 +1675,12 @@
   padding-left: 5px;
 }
 
-.emailBullet > span {
+.emailBullet > span:first-child {
   color: #16a372;
+}
+
+.emailBulletContent {
+  min-width: 0;
 }
 
 .emailBullet a {
@@ -1831,6 +1835,33 @@
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.gmailSendBody {
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sendApprovalLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #34483b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sendApprovalLabel input {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  accent-color: #19805b;
+}
+
+.sendConfirmActions {
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 
 .approvalPreview h3 {

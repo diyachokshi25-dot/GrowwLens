@@ -1,11 +1,23 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import styles from "../page.module.css";
 import { WorkspaceShell } from "../workspace-shell";
 import { useWorkspace } from "../workspace-provider";
 import { countPulseWords } from "@/lib/product-outputs";
-import { buildMailtoUrl, buildProductEmailDraft } from "@/lib/product-email";
+import {
+  buildGmailComposeUrl,
+  buildMailtoUrl,
+  buildProductEmailDraft,
+} from "@/lib/product-email";
+import { getWeeklySendRunId } from "@/lib/workflow-run-id";
+import type { WorkflowPayload } from "@/lib/workflow-contract";
+
+type GmailSendOutcome = {
+  status: "running" | "success";
+  message: string;
+  url?: string;
+};
 
 const emailSectionHeadings = new Set([
   "WEEKLY PRODUCT PULSE",
@@ -30,12 +42,16 @@ function renderEmailBody(body: string) {
       return (
         <p className={styles.emailBullet} key={index}>
           <span aria-hidden="true">•</span>
-          {source ? (
-            <>
-              {source[1]}:{" "}
-              <a href={source[2]} rel="noreferrer" target="_blank">{source[2]}</a>
-            </>
-          ) : line.slice(2)}
+          <span className={styles.emailBulletContent}>
+            {source ? (
+              <>
+                {source[1]}:{" "}
+                <a aria-label={`Open ${source[1]}`} href={source[2]} rel="noreferrer" target="_blank">
+                  View source
+                </a>
+              </>
+            ) : line.slice(2)}
+          </span>
         </p>
       );
     }
@@ -44,6 +60,22 @@ function renderEmailBody(body: string) {
     }
     return <p className={styles.emailParagraph} key={index}>{line}</p>;
   });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readJsonResponse(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("The server returned an invalid response.");
+  }
+}
+
+function getResponseError(value: unknown, fallback: string): string {
+  return isRecord(value) && typeof value.error === "string" ? value.error : fallback;
 }
 
 export default function OutputsPage() {
@@ -58,6 +90,16 @@ export default function OutputsPage() {
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
   const [emailNotice, setEmailNotice] = useState("");
+  const [isCheckingGmailSession, setIsCheckingGmailSession] = useState(false);
+  const [isGmailAuthenticated, setIsGmailAuthenticated] = useState(false);
+  const [gmailAccessCode, setGmailAccessCode] = useState("");
+  const [gmailAuthError, setGmailAuthError] = useState("");
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isSendConfirmationOpen, setIsSendConfirmationOpen] = useState(false);
+  const [sendConfirmed, setSendConfirmed] = useState(false);
+  const [isSendingGmail, setIsSendingGmail] = useState(false);
+  const [gmailSendOutcome, setGmailSendOutcome] = useState<GmailSendOutcome | null>(null);
+  const [gmailSendError, setGmailSendError] = useState("");
   const pulseThemes = report.topThemes.filter((theme) => theme.count > 0).slice(0, 3);
 
   function openEmailDialog() {
@@ -71,13 +113,231 @@ export default function OutputsPage() {
     setEmailRecipient("");
     setIsEditingEmail(false);
     setEmailNotice("");
+    setGmailAccessCode("");
+    setGmailAuthError("");
+    setIsSendConfirmationOpen(false);
+    setSendConfirmed(false);
+    setGmailSendOutcome(null);
+    setGmailSendError("");
     setIsEmailDialogOpen(true);
+    void checkGmailSession();
+  }
+
+  function closeEmailDialog() {
+    setIsEmailDialogOpen(false);
+    setGmailAccessCode("");
+    setIsSendConfirmationOpen(false);
+    setSendConfirmed(false);
+  }
+
+  function invalidateSendConfirmation() {
+    setIsSendConfirmationOpen(false);
+    setSendConfirmed(false);
+    setGmailSendError("");
+  }
+
+  async function checkGmailSession() {
+    setIsCheckingGmailSession(true);
+    setGmailAuthError("");
+    try {
+      const response = await fetch("/api/workflow/session", { cache: "no-store" });
+      const result = await readJsonResponse(response);
+      if (!response.ok) {
+        throw new Error(getResponseError(result, "Could not check the GrowwLens send session."));
+      }
+      if (!isRecord(result) || typeof result.authenticated !== "boolean") {
+        throw new Error("The server returned an invalid send-session status.");
+      }
+      setIsGmailAuthenticated(result.authenticated);
+    } catch (error) {
+      setIsGmailAuthenticated(false);
+      setGmailAuthError(
+        error instanceof Error ? error.message : "Could not check the GrowwLens send session.",
+      );
+    } finally {
+      setIsCheckingGmailSession(false);
+    }
+  }
+
+  async function signInForGmail() {
+    if (!gmailAccessCode.trim()) {
+      setGmailAuthError("Enter the GrowwLens send access code.");
+      return;
+    }
+
+    setIsSigningIn(true);
+    setGmailAuthError("");
+    try {
+      const response = await fetch("/api/workflow/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: gmailAccessCode }),
+      });
+      const result = await readJsonResponse(response);
+      if (!response.ok) {
+        throw new Error(getResponseError(result, "Could not sign in for Gmail sending."));
+      }
+      if (!isRecord(result) || result.authenticated !== true) {
+        throw new Error("The server did not create a valid send session.");
+      }
+      setIsGmailAuthenticated(true);
+      setGmailAccessCode("");
+    } catch (error) {
+      setIsGmailAuthenticated(false);
+      setGmailAuthError(
+        error instanceof Error ? error.message : "Could not sign in for Gmail sending.",
+      );
+    } finally {
+      setIsSigningIn(false);
+    }
+  }
+
+  function reviewGmailSend() {
+    if (!isGmailAuthenticated) {
+      setGmailAuthError("Sign in with the GrowwLens send access code before sending.");
+      return;
+    }
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRecipient.trim()) ||
+      !emailSubject.trim() ||
+      !emailBody.trim() ||
+      /[\r\n]/.test(emailSubject)
+    ) {
+      setGmailSendError("Enter a valid recipient, single-line subject, and non-empty message.");
+      return;
+    }
+    setGmailSendError("");
+    setSendConfirmed(false);
+    setIsSendConfirmationOpen(true);
+  }
+
+  async function sendWithGmail() {
+    if (!isGmailAuthenticated || !isSendConfirmationOpen || !sendConfirmed) return;
+
+    setIsSendingGmail(true);
+    setGmailSendError("");
+    const date = new Date().toISOString().slice(0, 10);
+
+    try {
+      const email = {
+        recipient: emailRecipient.trim(),
+        subject: emailSubject.trim(),
+        body: emailBody,
+      };
+      const payload: WorkflowPayload = {
+        runId: await getWeeklySendRunId(date, email),
+        date,
+        topThemes: drafts.weeklyPulse.topThemes,
+        weeklyPulse: drafts.weeklyPulse,
+        identifiedFeeIssue: report.feeIssue.title,
+        feeExplanation: drafts.feeExplainer.bullets.slice(0, 6),
+        sourceLinks: drafts.feeExplainer.sourceLinks.slice(0, 2),
+        lastChecked: drafts.feeExplainer.lastChecked,
+        gmail: email,
+      };
+      const response = await fetch("/api/workflow/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved: true, payload, actions: ["gmail"] }),
+      });
+      const result = await readJsonResponse(response);
+      if (!response.ok) {
+        if (response.status === 401) setIsGmailAuthenticated(false);
+        throw new Error(getResponseError(result, "The Gmail send request failed."));
+      }
+      if (!isRecord(result) || !Array.isArray(result.results)) {
+        throw new Error("The server returned an invalid Gmail send result.");
+      }
+      const gmailResult = result.results.find(
+        (action): action is Record<string, unknown> =>
+          isRecord(action) && action.action === "gmail",
+      );
+      if (
+        !gmailResult ||
+        (gmailResult.status !== "success" && gmailResult.status !== "running") ||
+        typeof gmailResult.message !== "string"
+      ) {
+        throw new Error(
+          isRecord(gmailResult) && typeof gmailResult.message === "string"
+            ? gmailResult.message
+            : "The server did not confirm the Gmail send result.",
+        );
+      }
+      setGmailSendOutcome({
+        status: gmailResult.status,
+        message:
+          gmailResult.status === "running"
+            ? "A send for this weekly run is already in progress. Check Gmail Sent before retrying."
+            : gmailResult.message,
+        ...(typeof gmailResult.url === "string" ? { url: gmailResult.url } : {}),
+      });
+    } catch (error) {
+      setGmailSendError(
+        error instanceof Error ? error.message : "The Gmail send request failed.",
+      );
+    } finally {
+      setIsSendingGmail(false);
+    }
   }
 
   function openEmailApp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     window.location.href = buildMailtoUrl(emailRecipient, emailSubject, emailBody);
     setEmailNotice("Your email app should open with this message ready to review and send.");
+  }
+
+  function openGmailCompose(event: MouseEvent<HTMLButtonElement>) {
+    if (!event.currentTarget.form?.reportValidity()) return;
+    if (!emailBody.trim()) {
+      setEmailNotice("Add a message before opening Gmail.");
+      return;
+    }
+
+    if (!navigator.clipboard?.writeText) {
+      setEmailNotice(
+        "Clipboard access is unavailable, so Gmail was not opened. Copy the message from the preview before opening Gmail.",
+      );
+      return;
+    }
+
+    let clipboardWrite: Promise<void>;
+    try {
+      clipboardWrite = navigator.clipboard.writeText(emailBody);
+    } catch {
+      setEmailNotice(
+        "Clipboard access failed, so Gmail was not opened. Copy the message from the preview before opening Gmail.",
+      );
+      return;
+    }
+
+    const gmailWindow = window.open("about:blank", "_blank");
+    if (!gmailWindow) {
+      void clipboardWrite.then(
+        () => setEmailNotice(
+          "The message is copied, but your browser blocked the Gmail tab. Open Gmail manually and paste the message.",
+        ),
+        () => setEmailNotice(
+          "Your browser blocked Gmail and clipboard access. Copy the message from the preview, then open Gmail manually.",
+        ),
+      );
+      return;
+    }
+    gmailWindow.opener = null;
+
+    void clipboardWrite.then(
+      () => {
+        gmailWindow.location.href = buildGmailComposeUrl(emailRecipient, emailSubject);
+        setEmailNotice(
+          "Gmail opened with the recipient and subject. The message is copied; click the message body and paste (Ctrl+V), then review and send. Nothing is sent from GrowwLens.",
+        );
+      },
+      () => {
+        gmailWindow.close();
+        setEmailNotice(
+          "Clipboard access was blocked, so Gmail was not opened. Copy the message from the preview before opening Gmail.",
+        );
+      },
+    );
   }
 
   return (
@@ -225,7 +485,7 @@ export default function OutputsPage() {
         <div
           className={styles.emailOverlay}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setIsEmailDialogOpen(false);
+            if (event.target === event.currentTarget) closeEmailDialog();
           }}
         >
           <section
@@ -233,7 +493,7 @@ export default function OutputsPage() {
             aria-modal="true"
             className={styles.emailDialog}
             onKeyDown={(event) => {
-              if (event.key === "Escape") setIsEmailDialogOpen(false);
+              if (event.key === "Escape") closeEmailDialog();
             }}
             role="dialog"
             tabIndex={-1}
@@ -246,7 +506,7 @@ export default function OutputsPage() {
               <button
                 aria-label="Close email preview"
                 className={styles.emailCloseButton}
-                onClick={() => setIsEmailDialogOpen(false)}
+                onClick={closeEmailDialog}
                 type="button"
               >
                 ×
@@ -259,7 +519,11 @@ export default function OutputsPage() {
                 <input
                   autoComplete="email"
                   autoFocus
-                  onChange={(event) => setEmailRecipient(event.target.value)}
+                  disabled={gmailSendOutcome?.status === "success"}
+                  onChange={(event) => {
+                    setEmailRecipient(event.target.value);
+                    invalidateSendConfirmation();
+                  }}
                   placeholder="name@example.com"
                   required
                   type="email"
@@ -269,7 +533,11 @@ export default function OutputsPage() {
               <label className={styles.emailField}>
                 <span>Subject</span>
                 <input
-                  onChange={(event) => setEmailSubject(event.target.value)}
+                  disabled={gmailSendOutcome?.status === "success"}
+                  onChange={(event) => {
+                    setEmailSubject(event.target.value);
+                    invalidateSendConfirmation();
+                  }}
                   required
                   value={emailSubject}
                 />
@@ -282,7 +550,11 @@ export default function OutputsPage() {
                 </div>
                 <button
                   className={styles.emailTextButton}
-                  onClick={() => setIsEditingEmail((editing) => !editing)}
+                  disabled={gmailSendOutcome?.status === "success"}
+                  onClick={() => {
+                    setIsEditingEmail((editing) => !editing);
+                    invalidateSendConfirmation();
+                  }}
                   type="button"
                 >
                   {isEditingEmail ? "Preview email" : "Edit email"}
@@ -293,7 +565,11 @@ export default function OutputsPage() {
                 <label className={`${styles.emailField} ${styles.emailBodyEditor}`}>
                   <span>Message</span>
                   <textarea
-                    onChange={(event) => setEmailBody(event.target.value)}
+                    disabled={gmailSendOutcome?.status === "success"}
+                    onChange={(event) => {
+                      setEmailBody(event.target.value);
+                      invalidateSendConfirmation();
+                    }}
                     required
                     rows={16}
                     value={emailBody}
@@ -316,22 +592,147 @@ export default function OutputsPage() {
               )}
 
               <p className={styles.mailtoNote}>
-                Opening your email app does not send automatically. The in-app
-                preview is HTML-formatted; mailto opens a plain-text message, so
-                review the result in your email app and send it there.
+                Open Gmail to prefill the recipient and subject, then paste the
+                copied message into the draft. Review and send it there. Nothing
+                sends automatically. “Open in email app” uses plain-text mailto.
               </p>
               {emailNotice && <p className={styles.emailNotice} role="status">{emailNotice}</p>}
+
+              <section className={styles.workflowPanel} aria-label="Send with Gmail">
+                <div>
+                  <strong>Send using connected Gmail</strong>
+                  <p className={styles.workflowDescription}>
+                    Gmail sends only after you sign in and confirm the exact recipient, subject, and message below.
+                    Retries of the exact same email won’t send duplicates; Gmail account and API quotas also apply.
+                  </p>
+                </div>
+                {isCheckingGmailSession ? (
+                  <p className={styles.workflowDescription} role="status">Checking send access…</p>
+                ) : isGmailAuthenticated ? (
+                  <p className={styles.workflowNotice} role="status">
+                    GrowwLens send session is active. The email will be sent by the Gmail account configured for this app.
+                  </p>
+                ) : (
+                  <div className={styles.workflowLogin}>
+                    <label className={styles.emailField}>
+                      <span>GrowwLens send access code</span>
+                      <input
+                        autoComplete="current-password"
+                        disabled={isSigningIn}
+                        onChange={(event) => setGmailAccessCode(event.target.value)}
+                        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void signInForGmail();
+                          }
+                        }}
+                        type="password"
+                        value={gmailAccessCode}
+                      />
+                    </label>
+                    <button
+                      className={styles.secondaryButton}
+                      disabled={isSigningIn || !gmailAccessCode.trim()}
+                      onClick={() => void signInForGmail()}
+                      type="button"
+                    >
+                      {isSigningIn ? "Signing in…" : "Sign in"}
+                    </button>
+                  </div>
+                )}
+                {gmailAuthError && <p className={styles.workflowError} role="alert">{gmailAuthError}</p>}
+                {gmailSendError && <p className={styles.workflowError} role="alert">{gmailSendError}</p>}
+                {gmailSendOutcome && (
+                  <p
+                    className={gmailSendOutcome.status === "success" ? styles.workflowNotice : styles.workflowDescription}
+                    role="status"
+                  >
+                    {gmailSendOutcome.message}{" "}
+                    {gmailSendOutcome.url && (
+                      <a href={gmailSendOutcome.url} rel="noreferrer" target="_blank">Open in Gmail Sent</a>
+                    )}
+                  </p>
+                )}
+                {isGmailAuthenticated && !isEditingEmail && !gmailSendOutcome && (
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={isCheckingGmailSession || isSendingGmail}
+                    onClick={reviewGmailSend}
+                    type="button"
+                  >
+                    Review before sending
+                  </button>
+                )}
+                {isSendConfirmationOpen && !gmailSendOutcome && (
+                  <section className={styles.approvalCard} aria-label="Confirm Gmail send">
+                    <div className={styles.approvalDestination}>
+                      <span>TO</span>
+                      <strong>{emailRecipient}</strong>
+                    </div>
+                    <div className={styles.approvalDestination}>
+                      <span>SUBJECT</span>
+                      <strong>{emailSubject}</strong>
+                    </div>
+                    <div className={styles.approvalPreview}>
+                      <h3>Exact message to send</h3>
+                      <div className={styles.gmailSendBody}>{emailBody}</div>
+                    </div>
+                    <label className={styles.sendApprovalLabel}>
+                      <input
+                        checked={sendConfirmed}
+                        disabled={isSendingGmail}
+                        onChange={(event) => setSendConfirmed(event.target.checked)}
+                        type="checkbox"
+                      />
+                      <span>I reviewed this exact email and approve sending it now.</span>
+                    </label>
+                    <footer className={`${styles.emailDialogActions} ${styles.sendConfirmActions}`}>
+                      <button
+                        className={styles.secondaryButton}
+                        disabled={isSendingGmail}
+                        onClick={() => {
+                          setIsSendConfirmationOpen(false);
+                          setSendConfirmed(false);
+                        }}
+                        type="button"
+                      >
+                        Back to preview
+                      </button>
+                      <button
+                        className={styles.primaryButton}
+                        disabled={!sendConfirmed || isSendingGmail}
+                        onClick={() => void sendWithGmail()}
+                        type="button"
+                      >
+                        {isSendingGmail ? "Sending email…" : "Send email now"}
+                      </button>
+                    </footer>
+                  </section>
+                )}
+              </section>
 
               <footer className={styles.emailDialogActions}>
                 <button
                   className={styles.secondaryButton}
-                  onClick={() => setIsEmailDialogOpen(false)}
+                  onClick={closeEmailDialog}
                   type="button"
                 >
                   Cancel
                 </button>
-                <button className={styles.primaryButton} type="submit">
+                <button
+                  className={styles.secondaryButton}
+                  disabled={gmailSendOutcome?.status === "success"}
+                  type="submit"
+                >
                   Open in email app
+                </button>
+                <button
+                  className={styles.primaryButton}
+                  disabled={gmailSendOutcome?.status === "success"}
+                  onClick={openGmailCompose}
+                  type="button"
+                >
+                  Open Gmail &amp; copy message
                 </button>
               </footer>
             </form>

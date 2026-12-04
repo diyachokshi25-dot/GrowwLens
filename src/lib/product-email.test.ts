@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { demoReport } from "./demo-report";
 import { buildTemplateDraft } from "./product-outputs";
-import { buildMailtoUrl, buildProductEmailDraft } from "./product-email";
+import {
+  buildGmailComposeUrl,
+  buildMailtoUrl,
+  buildProductEmailDraft,
+} from "./product-email";
 
 test("builds an email from the product pulse, fee issue, and official sources", () => {
   const drafts = buildTemplateDraft(demoReport, "2026-12-02");
@@ -29,4 +33,21 @@ test("creates a mailto URL that safely encodes subject and body", () => {
   assert.ok(url.startsWith("mailto:person@example.com?"));
   assert.ok(url.includes("subject=Weekly%20pulse%20%26%20fees"));
   assert.ok(url.includes("body=Summary%20line%0ANext%20line"));
+});
+
+test("creates a short Gmail compose URL with the recipient and subject", () => {
+  const url = new URL(
+    buildGmailComposeUrl(
+      " person@example.com ",
+      "Weekly pulse & fees",
+    ),
+  );
+
+  assert.equal(url.origin, "https://mail.google.com");
+  assert.equal(url.pathname, "/mail/");
+  assert.equal(url.searchParams.get("view"), "cm");
+  assert.equal(url.searchParams.get("fs"), "1");
+  assert.equal(url.searchParams.get("to"), "person@example.com");
+  assert.equal(url.searchParams.get("su"), "Weekly pulse & fees");
+  assert.equal(url.searchParams.has("body"), false);
 });

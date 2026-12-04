@@ -24,6 +24,8 @@ export type ReviewRatingSummary = {
   rated: number;
 };
 
+export const MAX_DISPLAYED_REVIEW_ROWS = 500;
+
 export function buildReviewExplorerRows(
   rows: ReviewRow[],
   dateRange: { from: string; to: string },
@@ -42,6 +44,58 @@ export function buildReviewExplorerRows(
       theme: getReviewTheme(row) ?? "Unclassified",
     }];
   });
+}
+
+export function selectRelevantReviewRows(
+  rows: ReviewExplorerRow[],
+  limit = MAX_DISPLAYED_REVIEW_ROWS,
+): ReviewExplorerRow[] {
+  if (!Number.isSafeInteger(limit) || limit < 0) {
+    throw new Error("The review display limit must be a non-negative integer.");
+  }
+
+  const grouped = new Map<string, ReviewExplorerRow[]>();
+  for (const row of rows) {
+    if (row.theme === "Unclassified" || (!row.title.trim() && !row.text.trim())) continue;
+    const themeRows = grouped.get(row.theme) ?? [];
+    themeRows.push(row);
+    grouped.set(row.theme, themeRows);
+  }
+
+  const groups = Array.from(grouped, ([theme, themeRows]) => ({
+    theme,
+    rows: themeRows.sort(
+      (a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
+    ),
+  }));
+  const relevantCount = groups.reduce((count, group) => count + group.rows.length, 0);
+  const selectedCount = Math.min(limit, relevantCount);
+  if (selectedCount === 0) return [];
+
+  const allocations = groups.map((group) => {
+    const exactCount = (selectedCount * group.rows.length) / relevantCount;
+    return {
+      ...group,
+      count: Math.floor(exactCount),
+      remainder: exactCount % 1,
+    };
+  });
+  let remaining = selectedCount - allocations.reduce((count, group) => count + group.count, 0);
+  const remainderOrder = allocations
+    .slice()
+    .sort((a, b) => b.remainder - a.remainder || a.theme.localeCompare(b.theme));
+
+  for (const group of remainderOrder) {
+    if (remaining === 0) break;
+    if (group.count < group.rows.length) {
+      group.count += 1;
+      remaining -= 1;
+    }
+  }
+
+  return allocations
+    .flatMap((group) => group.rows.slice(0, group.count))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
 export function summarizeReviewRatings(rows: ReviewExplorerRow[]): ReviewRatingSummary {

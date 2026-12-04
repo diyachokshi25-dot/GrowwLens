@@ -63,3 +63,16 @@ export function buildMailtoUrl(
   );
   return `mailto:${encodedRecipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+
+export function buildGmailComposeUrl(
+  recipient: string,
+  subject: string,
+): string {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: recipient.trim(),
+    su: subject,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
+}

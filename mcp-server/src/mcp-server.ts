@@ -8,7 +8,7 @@ import {
   type StoredAction,
 } from "./action-store.js";
 import { executeIdempotentAction } from "./action-executor.js";
-import { createGmailDraft } from "./gmail-action.js";
+import { sendGmailMessage } from "./gmail-action.js";
 import { appendNotionEntry } from "./notion-action.js";
 import {
   workflowPayloadSchema,
@@ -44,16 +44,16 @@ export function createGrowwLensMcpServer(): McpServer {
   );
 
   server.registerTool(
-    "create_gmail_draft",
+    "send_gmail_message",
     {
-      title: "Create an unsent Gmail draft",
+      title: "Send the approved email with Gmail",
       description:
-        "Save the approved email as a Gmail draft. This tool never sends email and uses a stable Message-ID to prevent duplicate drafts on retries.",
+        "Send the email content explicitly approved by the GrowwLens user. Uses a stable Message-ID and checks Gmail Sent before retries to avoid duplicate sends.",
       inputSchema: z.object({ payload: workflowPayloadSchema }),
       outputSchema: actionOutputSchema,
     },
     async ({ payload }) => {
-      const result = await executeAction("gmail", payload, createGmailDraft);
+      const result = await executeAction("gmail", payload, sendGmailMessage);
       return actionToolResult(result);
     },
   );
@@ -128,14 +128,14 @@ function getPublicProviderError(action: WorkflowAction, error: unknown): string 
     if (status === 401 || getErrorCode(error) === "invalid_grant") {
       return "Google authentication expired or was revoked. Reconnect Gmail and update its refresh token.";
     }
-    if (status === 403) return "Gmail denied access. Check that the Gmail API is enabled and the account granted the gmail.compose permission.";
-    if (status === 429) return "Gmail is rate-limiting requests. Retry in a little while.";
+    if (status === 403) return "Gmail denied access. Check that the Gmail API is enabled, the account granted gmail.send and gmail.readonly, and no account or API quota has been reached.";
+    if (status === 429) return "Gmail is rate-limiting requests. Wait for the quota window to replenish, then retry.";
     if (status && status >= 500) return "Gmail is temporarily unavailable. Retry the failed action.";
     if (isNetworkError(error)) return "Could not reach Gmail. Check the connection and retry.";
   }
 
   if (error instanceof Error && error.message) return error.message;
-  return `The ${action === "notion" ? "Notion append" : "Gmail draft"} failed.`;
+  return `The ${action === "notion" ? "Notion append" : "Gmail send"} failed.`;
 }
 
 function getHttpStatus(error: unknown): number | undefined {

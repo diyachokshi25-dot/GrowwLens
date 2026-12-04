@@ -14,8 +14,7 @@ the Reviews page downloads the original uploaded CSV unchanged. If demo mode is
 active, **Download reviews** returns the bundled `reviews_sample.csv` directly.
 Uploaded CSVs and their analysis are saved in browser storage so the source
 remains available after reload; **Reset to demo** clears that saved upload.
-The header uses the supplied lens-and-lemon GrowwLens logo on a subtle
-white/pastel-green strip.
+The header uses the supplied updated purple GrowwLens logo.
 
 ## Run locally
 
@@ -49,24 +48,30 @@ npm run build
 ## Review intelligence and fee evidence
 
 The demo report shows precomputed analysis for 5,500 reviews dated 2026-09-03
-through 2026-11-24. The repository includes four selected excerpts in
-`public/reviews_sample.csv`, not the complete source dataset. The initial fee
-signal is **sell-side charge visibility**. Its keyword-based counts are review
-triage signals, not proof that every mention concerns the same charge.
+through 2026-11-24. The Reviews page bundles up to 500 recent, theme-matched
+review rows selected proportionally across themes in `public/reviews_sample.csv`;
+the complete source dataset is not bundled. Upload a CSV to explore its full
+source. The initial fee signal is **sell-side charge visibility**. Its
+keyword-based counts are review triage signals, not proof that every mention
+concerns the same charge.
 
 The fee explainer cites [Groww pricing](https://groww.in/pricing) and the
 [Groww brokerage calculator](https://groww.in/calculators/brokerage-calculator).
 Theme assignment is a deterministic first-match keyword pass, not semantic AI
 clustering. Unmatched reviews are not forced into a theme.
 
-## Approval-gated Notion and Gmail workflow
+## Protected Notion and Gmail workflow
 
-The app preserves the review analysis, Product Pulse, Fee Explainer, and email
-preview. Before either external action, it shows the exact Notion content and
-Gmail draft for review. **Approve & Execute** is required; **Reject** makes no
-external changes. Results are tracked separately, and the app retries only a
-failed action. Gmail is saved as a draft; the integration never calls a send
-operation.
+The Outputs page offers **Open Gmail** to open a compose draft with the
+recipient and subject prefilled; it copies the message body for the user to
+paste, review, and send. **Open in email app** remains available as a plain-text
+`mailto` fallback. A protected Gmail API send is also available when the
+server-side OAuth and workflow settings are configured. The exact recipient,
+subject, and body are shown again before the user checks the final send-approval
+box. API sends happen only after that explicit confirmation. The MCP service
+uses a stable message ID and checks Gmail Sent before a retry to reduce
+duplicate sends; if verification fails, check Sent before retrying. Gmail API
+messages are sent, not silently saved as drafts.
 
 ### Sign-in and security
 
@@ -92,10 +97,10 @@ has a separate bearer token; Notion/Gmail credentials stay in its environment.
    and put the page ID in `NOTION_PAGE_ID`. It needs permission to read and
    insert blocks.
 3. **Set up Google OAuth.** Enable the Gmail API in a Google Cloud project and
-   authorize the Gmail account that should hold the drafts with both
-   `gmail.compose` and `gmail.readonly` permissions. Read-only access is used
-   only to locate an existing draft during retry recovery. Add the OAuth client
-   ID, client secret, and refresh token to the MCP host as
+   authorize the Gmail account that should send the email with `gmail.send` and
+   `gmail.readonly` permissions. Read-only access is used only to check whether
+   a previous send already reached Gmail Sent during retry recovery. Add the
+   OAuth client ID, client secret, and refresh token to the MCP host as
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`.
 4. **Deploy the MCP service separately.** `mcp-server/` is a genuine
    Streamable HTTP MCP server and requires Node.js 22+. For exact Railway
@@ -114,10 +119,10 @@ has a separate bearer token; Notion/Gmail credentials stay in its environment.
    Keep `GROQ_API_KEY` and `GROQ_MODEL` for AI Product Pulse generation.
    Redeploy when environment variables change.
 6. **Test the workflow.** Generate the pulse and fee explanation, open the email
-   preview, enter a recipient, and review the approval screen. Approve, then
-   check the Notion page and Gmail Drafts folder. Confirm the email is not sent.
-   Retry a failed action alone and check the successful action is not repeated.
-   Rejecting the approval must leave both destinations unchanged.
+   preview, enter a recipient, sign in with the GrowwLens send access code, and
+   review the exact-message confirmation. Confirm the send and check Gmail Sent.
+   The email must not send before the final confirmation. Retry only after
+   checking Sent if the outcome is uncertain.
 
 Do not paste tokens, access codes, database URLs, or OAuth credentials into
 chat, source files, or browser storage. Put secrets in ignored `.env.local` for

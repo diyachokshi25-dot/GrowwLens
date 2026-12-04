@@ -1,7 +1,14 @@
 import { google } from "googleapis";
 import type { WorkflowPayload } from "./workflow-schema.js";
 
-export async function createGmailDraft(
+type GmailSendTransport = {
+  findSentMessage: (messageId: string) => Promise<string | null>;
+  sendMessage: (raw: string) => Promise<string | null>;
+};
+
+const SENT_URL = "https://mail.google.com/mail/u/0/#sent";
+
+export async function sendGmailMessage(
   payload: WorkflowPayload,
 ): Promise<{ externalId: string; url: string; message: string }> {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -13,64 +20,80 @@ export async function createGmailDraft(
     );
   }
 
-  const messageId = `growwlens.${payload.runId}@growwlens.local`;
   const auth = new google.auth.OAuth2(clientId, clientSecret);
   auth.setCredentials({ refresh_token: refreshToken });
   const gmail = google.gmail({ version: "v1", auth });
 
-  const existing = await findDraft(gmail, messageId);
-  if (existing) {
+  return sendGmailMessageWithTransport(payload, {
+    findSentMessage: async (messageId) => {
+      const response = await gmail.users.messages.list({
+        userId: "me",
+        q: `rfc822msgid:<${messageId}>`,
+        labelIds: ["SENT"],
+        maxResults: 10,
+      });
+      return response.data.messages?.find((message) => message.id)?.id ?? null;
+    },
+    sendMessage: async (raw) => {
+      const response = await gmail.users.messages.send({
+        userId: "me",
+        requestBody: { raw },
+      });
+      return response.data.id ?? null;
+    },
+  });
+}
+
+export async function sendGmailMessageWithTransport(
+  payload: WorkflowPayload,
+  transport: GmailSendTransport,
+): Promise<{ externalId: string; url: string; message: string }> {
+  const messageId = `growwlens.${payload.runId}@growwlens.local`;
+  const urlForMessage = (id: string) => `${SENT_URL}/${encodeURIComponent(id)}`;
+  const alreadySentId = await transport.findSentMessage(messageId);
+  if (alreadySentId) {
     return {
-      externalId: existing,
-      url: "https://mail.google.com/mail/u/0/#drafts",
-      message: "A Gmail draft for this weekly run already exists.",
+      externalId: alreadySentId,
+      url: urlForMessage(alreadySentId),
+      message: "This email was already sent for the approved weekly run.",
     };
   }
 
   try {
-    const response = await gmail.users.drafts.create({
-      userId: "me",
-      requestBody: {
-        message: {
-          raw: buildRawMessage(
-            payload.gmail.recipient,
-            payload.gmail.subject,
-            payload.gmail.body,
-            messageId,
-          ),
-        },
-      },
-    });
-    const draftId = response.data.id;
-    if (!draftId) throw new Error("Gmail did not return a draft ID.");
+    const externalId = await transport.sendMessage(
+      buildRawMessage(
+        payload.gmail.recipient,
+        payload.gmail.subject,
+        payload.gmail.body,
+        messageId,
+      ),
+    );
+    if (!externalId) throw new Error("Gmail did not return a sent message ID.");
     return {
-      externalId: draftId,
-      url: "https://mail.google.com/mail/u/0/#drafts",
-      message: "Saved a new message in Gmail Drafts. It was not sent.",
+      externalId,
+      url: urlForMessage(externalId),
+      message: "Email sent from the connected Gmail account.",
     };
-  } catch (error) {
-    const createdDuringRetry = await findDraft(gmail, messageId).catch(() => null);
-    if (createdDuringRetry) {
+  } catch (sendError) {
+    let recoveredId: string | null;
+    try {
+      recoveredId = await transport.findSentMessage(messageId);
+    } catch (verificationError) {
+      throw new Error(
+        "Gmail's send outcome is uncertain. Check the Sent folder before retrying.",
+        { cause: verificationError },
+      );
+    }
+
+    if (recoveredId) {
       return {
-        externalId: createdDuringRetry,
-        url: "https://mail.google.com/mail/u/0/#drafts",
-        message: "The Gmail draft was created and recovered after a network interruption.",
+        externalId: recoveredId,
+        url: urlForMessage(recoveredId),
+        message: "The email was sent and recovered after a network interruption.",
       };
     }
-    throw error;
+    throw sendError;
   }
-}
-
-async function findDraft(
-  gmail: ReturnType<typeof google.gmail>,
-  messageId: string,
-): Promise<string | null> {
-  const response = await gmail.users.drafts.list({
-    userId: "me",
-    q: `rfc822msgid:<${messageId}>`,
-    maxResults: 10,
-  });
-  return response.data.drafts?.[0]?.id ?? null;
 }
 
 function buildRawMessage(
@@ -114,9 +137,22 @@ function wrapBase64(value: string): string {
 function bodyToHtml(body: string): string {
   const paragraphs = body
     .split(/\r?\n/)
-    .map((line) => (line ? escapeHtml(line) : "&nbsp;"))
+    .map((line) => (line ? textToHtml(line) : "&nbsp;"))
     .join("<br>");
-  return `<div style="font-family:Arial,sans-serif;line-height:1.55">${paragraphs}</div>`;
+  return `<div style="font-family:Arial,sans-serif;line-height:1.55;overflow-wrap:anywhere;word-break:break-word">${paragraphs}</div>`;
+}
+
+function textToHtml(value: string): string {
+  return value
+    .split(/(https?:\/\/[^\s<>"']+)/gi)
+    .map((part, index) => {
+      if (index % 2 === 0) return escapeHtml(part);
+      const trailing = part.match(/[),.!?;:]+$/)?.[0] ?? "";
+      const url = part.slice(0, part.length - trailing.length);
+      if (!url) return escapeHtml(part);
+      return `<a href="${escapeHtml(url)}" style="overflow-wrap:anywhere;word-break:break-all;color:#176b4a">${escapeHtml(url)}</a>${escapeHtml(trailing)}`;
+    })
+    .join("");
 }
 
 function escapeHtml(value: string): string {

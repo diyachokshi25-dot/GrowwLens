@@ -17,7 +17,7 @@ export const maxDuration = 60;
 
 const actionToolNames: Record<WorkflowAction, string> = {
   notion: "append_weekly_product_pulse",
-  gmail: "create_gmail_draft",
+  gmail: "send_gmail_message",
 };
 
 export async function GET(request: Request) {

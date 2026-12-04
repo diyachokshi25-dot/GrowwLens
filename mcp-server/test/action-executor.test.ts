@@ -96,7 +96,7 @@ class MemoryLedger implements ActionLedger {
   }
 }
 
-test("retries only the failed action and does not repeat the successful one", async () => {
+test("retries only the failed action and does not repeat the successful email send", async () => {
   const ledger = new MemoryLedger();
   const payload = createPayload();
   let notionCalls = 0;
@@ -112,7 +112,11 @@ test("retries only the failed action and does not repeat the successful one", as
   };
   const retryGmail = () => {
     gmailCalls += 1;
-    return Promise.resolve({ externalId: "draft-1", url: "https://mail.google.com/mail/u/0/#drafts", message: "Draft saved." });
+    return Promise.resolve({
+      externalId: "sent-1",
+      url: "https://mail.google.com/mail/u/0/#sent/sent-1",
+      message: "Email sent.",
+    });
   };
   const safeError = () => "Gmail temporarily unavailable.";
 

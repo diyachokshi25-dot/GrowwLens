@@ -37,13 +37,14 @@ the local example value in Railway. The service binds to `0.0.0.0` and uses
 | `MCP_SERVER_TOKEN` | MCP requests | Shared only between this Railway service and Vercel; use a random value of at least 32 characters. |
 | `NOTION_API_KEY` | Notion append tool | Keep the integration secret in Railway variables. |
 | `NOTION_PAGE_ID` | Notion append tool | ID of the shared `GrowwLens — Weekly Product Pulse Log` page. |
-| `GOOGLE_CLIENT_ID` | Gmail draft tool | OAuth client ID. |
-| `GOOGLE_CLIENT_SECRET` | Gmail draft tool | OAuth client secret. |
-| `GOOGLE_REFRESH_TOKEN` | Gmail draft tool | OAuth refresh token with the required Gmail permissions. |
+| `GOOGLE_CLIENT_ID` | Gmail send tool | OAuth client ID. |
+| `GOOGLE_CLIENT_SECRET` | Gmail send tool | OAuth client secret. |
+| `GOOGLE_REFRESH_TOKEN` | Gmail send tool | OAuth refresh token granted `gmail.send` and `gmail.readonly`. |
 | `PORT` | HTTP listener | Supplied by Railway. Do not add a fixed value. |
 
 `MCP_DATABASE_URL` and `MCP_SERVER_TOKEN` are needed for a working deployed MCP
 endpoint. Notion and Gmail actions also need their corresponding credentials.
+Gmail sends use the configured account and are subject to Gmail/API quotas.
 The app and service can use the same PostgreSQL database URL; their data is
 stored in separate tables. Do not add any of these values to source files,
 commit a real `.env` file, or expose them with a `NEXT_PUBLIC_` prefix.
